@@ -143,8 +143,8 @@ export const shellChanges: Change[] = [
     'if (!openRoomId || interfaceState.zamiTab !== "home") return;',
   ],
   [
-    '        class="flex overflow-hidden bg-zam-background"\n        style="position: fixed; inset: 0;"',
-    '        class="flex flex-col overflow-hidden bg-zam-background"\n        style="position: fixed; inset: 0;"\n        data-zami-launch-skip={interfaceState.zamiTab === "home" ? undefined : ""}',
+    '        class="flex overflow-hidden bg-zam-background animate-fade-in"\n        style="position: fixed; inset: 0;"',
+    '        class="flex flex-col overflow-hidden bg-zam-background animate-fade-in"\n        style="position: fixed; inset: 0;"\n        data-zami-launch-skip={interfaceState.zamiTab === "home" ? undefined : ""}',
     "data-zami-launch-skip={interfaceState.zamiTab",
   ],
   [

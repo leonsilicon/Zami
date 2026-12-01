@@ -159,14 +159,14 @@ export default function codemod(root: SgRoot): string | null {
         "APP_VERSION: zamiVersion",
       ],
       [
-        "{#if !CAN_INSTALL_UPDATE}",
-        "{#if !appStoreBuild && !CAN_INSTALL_UPDATE}",
-        "{#if !appStoreBuild && !CAN_INSTALL_UPDATE}",
+        "{#if !CAN_INSTALL_UPDATE && !isMobileNative()}",
+        "{#if !appStoreBuild && !CAN_INSTALL_UPDATE && !isMobileNative()}",
+        "{#if !appStoreBuild && !CAN_INSTALL_UPDATE && !isMobileNative()}",
       ],
       [
-        "            {:else}\n                <button\n                    onclick={check}",
-        "            {:else if !appStoreBuild}\n                <button\n                    onclick={check}",
-        "{:else if !appStoreBuild}",
+        "{:else if !iosApp}\n                <button\n                    onclick={check}",
+        "{:else if !appStoreBuild && !iosApp}\n                <button\n                    onclick={check}",
+        "{:else if !appStoreBuild && !iosApp}",
       ],
     ]);
   }
@@ -229,13 +229,13 @@ export default function codemod(root: SgRoot): string | null {
     return edits([
       imports("appStoreBuild"),
       [
-        "            {#if !CAN_INSTALL_UPDATE}",
-        `            <nav class="mt-4 flex flex-wrap justify-center gap-4 text-sm text-zam-accentText underline">
-                ${links}
-                <a href="${policy}/support.html#community" target="_blank" rel="noopener noreferrer">{t("zami.community")}</a>
-            </nav>
+        "                {#if !CAN_INSTALL_UPDATE && !isMobileNative()}",
+        `                <nav class="mt-4 flex flex-wrap justify-center gap-4 text-sm text-zam-accentText underline">
+                    ${links}
+                    <a href="${policy}/support.html#community" target="_blank" rel="noopener noreferrer">{t("zami.community")}</a>
+                </nav>
 
-            {#if !appStoreBuild && !CAN_INSTALL_UPDATE}`,
+                {#if !appStoreBuild && !CAN_INSTALL_UPDATE && !isMobileNative()}`,
         `href="${policy}/privacy.html"`,
       ],
     ]);
@@ -346,7 +346,18 @@ export default function codemod(root: SgRoot): string | null {
   }
 
   if (file.endsWith("/MessageInput.svelte")) {
-    // The same callback is passed to the phone sheet and desktop composer menu.
+    const gameInvite = `                                onInviteToGame={() =>
+                                    openGameInviteDialog(roomId)}
+                                onInsertTimestamp={openTimestampPicker}
+                                onScheduleMessage={scheduleAvailable
+                                    ? openSchedulePicker
+                                    : undefined}
+                            />
+                        </div>`;
+    const gated = gameInvite.replace(
+      "() =>\n                                    openGameInviteDialog(roomId)",
+      "inviteToGame ? () => inviteToGame(roomId) : undefined",
+    );
     return edits([
       [
         '    import { openGameInviteDialog } from "$lib/stores/gameInviteDialog.svelte";',
@@ -355,16 +366,10 @@ export default function codemod(root: SgRoot): string | null {
     const inviteToGame = appStoreBuild ? undefined : openGameInviteDialog;`,
         "const inviteToGame",
       ],
-      [
-        "                                onInviteToGame={() =>\n                                    openGameInviteDialog(roomId)}\n                                onInsertTimestamp={openTimestampPicker}\n                            />\n                        </div>\n                    {:else}",
-        "                                onInviteToGame={inviteToGame ? () => inviteToGame(roomId) : undefined}\n                                onInsertTimestamp={openTimestampPicker}\n                            />\n                        </div>\n                    {:else}",
-        "onInviteToGame={inviteToGame ? () => inviteToGame(roomId) : undefined}\n                                onInsertTimestamp={openTimestampPicker}\n                            />\n                        </div>\n                    {:else}",
-      ],
-      [
-        "                                onInviteToGame={() =>\n                                    openGameInviteDialog(roomId)}\n                                onInsertTimestamp={openTimestampPicker}\n                            />\n                        </div>\n                    {/if}",
-        "                                onInviteToGame={inviteToGame ? () => inviteToGame(roomId) : undefined}\n                                onInsertTimestamp={openTimestampPicker}\n                            />\n                        </div>\n                    {/if}",
-        "onInviteToGame={inviteToGame ? () => inviteToGame(roomId) : undefined}\n                                onInsertTimestamp={openTimestampPicker}\n                            />\n                        </div>\n                    {/if}",
-      ],
+      ...["{:else}", "{/if}"].map((branch): [string, string, string] => {
+        const suffix = `\n                    ${branch}`;
+        return [gameInvite + suffix, gated + suffix, gated + suffix];
+      }),
     ]);
   }
 

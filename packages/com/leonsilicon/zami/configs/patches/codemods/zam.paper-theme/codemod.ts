@@ -211,22 +211,27 @@ export default function codemod(root: SgRoot): string | null {
   if (file.endsWith("/LoginView.svelte")) {
     return edits([
       [
+        'class="fixed inset-0 overflow-y-auto bg-zam-backgroundTertiary"',
+        'class="zami-login fixed inset-0 overflow-y-auto bg-zam-backgroundTertiary"',
+        "zami-login fixed",
+      ],
+      [
         'class="bg-zam-background rounded-lg shadow-2xl p-8"',
         'class="zami-login-card bg-zam-background rounded-lg shadow-2xl p-8"',
         "zami-login-card bg",
       ],
       [
-        `            <div class="text-center mb-8">
-                <div
-                    class="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-zam-accent mb-4"
-                >
-                    <span class="text-3xl font-bold text-white">#</span>
-                </div>`,
-        `            <div class="zami-login-heading text-center mb-8">
-                <div class="zami-wordmark">
-                    <span class="zami-wordmark-mark" aria-hidden="true"></span>
-                    Zami
-                </div>`,
+        `                <div class="text-center mb-8">
+                    <div
+                        class="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-zam-accent mb-4"
+                    >
+                        <span class="text-3xl font-bold text-white">#</span>
+                    </div>`,
+        `                <div class="zami-login-heading text-center mb-8">
+                    <div class="zami-wordmark">
+                        <span class="zami-wordmark-mark" aria-hidden="true"></span>
+                        Zami
+                    </div>`,
         "zami-login-heading text-center",
       ],
     ]);
