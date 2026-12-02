@@ -15,7 +15,8 @@ build then copies into the app); `start` doesn't need it.
 
 ## TestFlight
 
-`_testflight` builds the app for the App Store and uploads it to TestFlight:
+`_testflight` requires Xcode 27 or later with the iOS 27 SDK or later. It builds the
+app for the App Store and uploads it to TestFlight.
 
 ```sh
 ASC_KEY_ID=… ASC_ISSUER_ID=… ASC_KEY_PATH=path/to/AuthKey_….p8 vpx _testflight
@@ -41,9 +42,9 @@ exempt from export documentation (`ios.config.usesNonExemptEncryption`): it uses
 standard algorithms (Matrix's Olm/Megolm through matrix-sdk-crypto, and AES, HMAC, SHA-2
 and PBKDF2).
 
-The workflow `.github/workflows/zami-testflight.yml` runs it on every push to `main` (and on
-demand) on a GitHub-hosted Mac, with the key and a distribution certificate from the
-repository's secrets.
+The staging and production workflows both call `.github/workflows/zami-testflight.yml`.
+It uses GitHub's `xcode-27` runner and reads the key and distribution certificate from
+the repository's secrets. You can also run it from the Actions tab.
 
 ## App Store screenshots
 

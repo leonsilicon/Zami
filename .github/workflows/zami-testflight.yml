@@ -36,7 +36,7 @@ permissions:
 jobs:
   ios:
     name: iOS ${{ inputs.variant }} → TestFlight
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 180
     # One upload of each app at a time; a newer run replaces a waiting one, never a running one.
     concurrency:
@@ -49,7 +49,7 @@ jobs:
           submodules: true
       - uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1.7.0
         with:
-          xcode-version: latest-stable
+          xcode-version: "27"
       - uses: voidzero-dev/setup-vp@68f39c78aaf39be468cabd2afb09c162574c84af # v1.21.2
         with:
           node-version: "26"

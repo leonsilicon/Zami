@@ -342,6 +342,15 @@ export async function runTestflight(options: {
   variant?: Variant;
   cwd?: string;
 }): Promise<string> {
+  const sdk = execFileSync("xcrun", ["--sdk", "iphoneos", "--show-sdk-version"], {
+    encoding: "utf8",
+  }).trim();
+  const sdkMajor = Number(sdk.split(".")[0]);
+  if (!Number.isInteger(sdkMajor) || sdkMajor < 27) {
+    throw new Error(`Found iOS SDK "${sdk}". Select Xcode 27 or later to build for TestFlight.`);
+  }
+  console.log(`Building with iOS SDK ${sdk}`);
+
   const appDir = zamiAppDir(options.cwd);
   const iosDir = join(appDir, "ios");
   const outDir = join(appDir, ".build", "testflight");
@@ -395,6 +404,8 @@ export async function runTestflight(options: {
         project,
         "-configuration",
         "Release",
+        "-sdk",
+        "iphoneos",
         "-destination",
         "generic/platform=iOS",
         "-archivePath",
