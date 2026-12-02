@@ -55,6 +55,12 @@ jobs:
           node-version: "26"
           run-install: true
           cache: true
+      # Xcode reuses this bundle. Build it first so Vite has memory to itself.
+      - name: Build the App Store web bundle
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
+          VITE_ZAMI_APP_STORE: "true"
+        run: vpx _web build
       - name: Put the distribution certificate in a keychain of its own
         env:
           P12: ${{ secrets.IOS_DIST_CERT_P12 }}
