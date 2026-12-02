@@ -45,6 +45,7 @@ const tabPages = `        </div>
                 {#each zamiTabs as { id, label, icon: Icon } (id)}
                     <button
                         type="button"
+                        data-zami-tab={id}
                         aria-current={interfaceState.zamiTab === id ? "page" : undefined}
                         onclick={() => selectZamiTab(id)}
                     >

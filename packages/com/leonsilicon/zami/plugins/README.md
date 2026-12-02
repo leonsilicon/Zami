@@ -115,13 +115,20 @@ toast offers to reload. `app.loadEarly(false)` opts out, `app.loadEarly()` opts 
 
 A launch opens on the **launch frame**: the app as it last looked, which the shell draws
 before any of the app's code has loaded (`@-/com.leonsilicon.zami.shell`). Its composer
-takes typing. Once the app's own shell shows a composer underneath, the frame comes off and
-what was typed is in the real composer (and is sent, if the frame's send button was
-pressed). From then the room list and the conversation saved on the device are live while
+takes typing and its tab bar takes a tap. Once the app's own shell shows the same thing
+underneath (a composer, and a conversation that has come to rest: the app opens a room on
+the messages it has saved and then loads older ones, which moves what's in view), the
+frame comes off and what was typed is in the real composer (and is sent, if the frame's
+send button was pressed); a tab that was tapped is the one the app opens on. From then the room list and the conversation saved on the device are live while
 Matrix reconnects, and a message sent before sync has delivered its room waits in Zam's
-outbox above the composer (the `zam.send-before-sync` codemod). A launch with no frame to
-show (the first after signing in, after an update, or after the home changed) shows a
-spinner until the shell is up.
+outbox above the composer (the `zam.send-before-sync` codemod).
+
+Every launch of a signed-in account has a frame. When the page isn't what the launch opens
+on (after the home changed, at another width, for another account), the frame is the
+page's **chrome** alone: Zami's tab bar, in its place. And an account always has a page:
+while the app shows nothing a launch opens on (another tab, the drawer, a dialog) and
+there's no page of where it does, the tab bar alone is saved as one. Only a launch within
+a moment of signing in has no frame, and shows a spinner until the shell is up.
 
 By default, Zami reopens where it was left. A plugin can register a **home** room for the
 app to open on the next launch.
@@ -146,7 +153,8 @@ room in more than one way marks the app's root (`[data-zam-region="app"]`) with
 then.
 
 How it works (`launch.ts`, `launch-page.ts`): the page is a copy of the app's DOM, with
-images as data: URLs and everything that wasn't drawn left out. A region that's off to a
+images as data: URLs and everything that wasn't drawn left out. The tab bar in it is marked
+`data-zami-launch-chrome`, and its tabs keep their `data-zami-tab`. A region that's off to a
 side of the screen (the room list at a phone's width, while its drawer is closed) keeps its
 box and loses its contents: a launch reads the whole page before it can load the app, and
 that drawer was most of it. Zam's regions in it are
