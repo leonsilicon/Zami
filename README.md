@@ -150,9 +150,10 @@ vpx _patches check && vpx _web build
 Capture App Store images with `vpx _create-screenshots`. The command runs scripted scenes
 in a simulator with sample Matrix data. See the [screenshot setup](packages/com/leonsilicon/zami/dev/README.md#app-store-screenshots).
 
-`vpx _testflight` builds the app for the App Store and uploads it to TestFlight (see
-`packages/com/leonsilicon/zami/dev`); the workflows build `trunk` nightly as "(S) Zami"
-(staging) and `production` as "Zami".
+`vpx _testflight` uploads "(S) Zami" to TestFlight. The staging workflow builds
+`trunk` nightly when it changes. The production workflow builds "Zami" from
+`production` and uploads it to App Store Connect for manual App Store submission.
+See the [iOS release commands](packages/com/leonsilicon/zami/dev/README.md#ios-releases).
 
 Set the release version in `apps/zami/app.json` and `apps/zami/package.json` to
 `1.YYYYMMDD.PATCH` using the UTC release date. Start at patch `0` and increment it

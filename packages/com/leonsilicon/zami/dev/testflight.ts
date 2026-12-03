@@ -224,11 +224,29 @@ async function appRecord(key: AscKey, bundleId: string): Promise<Resource<{ name
   if (!app) {
     throw new Error(
       `App Store Connect has no app for ${bundleId}, and its API can't create one. Create it ` +
-        "in App Store Connect, or let Xcode do it: open an archive of the app (" +
-        "`vpx _testflight --export-only`) in Xcode's Organizer and choose Distribute App.",
+        "in App Store Connect, or open an archive of the app in Xcode's Organizer and choose Distribute App.",
     );
   }
   return app;
+}
+
+async function ensureNoBetaTesters(key: AscKey, appId: string): Promise<void> {
+  let path: string | undefined =
+    `/v1/betaTesters?filter[apps]=${encodeURIComponent(appId)}&fields[betaTesters]=state&limit=200`;
+  while (path) {
+    const page: {
+      data: Resource<{ state: string }>[];
+      links: { next?: string };
+    } = await asc(key, "GET", path);
+    // Apple keeps revoked invitations in the app's tester history.
+    if (page.data.some(({ attributes }) => attributes.state !== "REVOKED")) {
+      throw new Error(
+        "Remove production Zami's TestFlight testers before uploading to the App Store.",
+      );
+    }
+    const next = page.links.next ? new URL(page.links.next) : undefined;
+    path = next ? next.pathname + next.search : undefined;
+  }
 }
 
 /**
@@ -320,9 +338,9 @@ function run(command: string, args: string[], cwd: string, env = process.env): v
 export const VARIANTS = ["production", "staging"] as const;
 export type Variant = (typeof VARIANTS)[number];
 
-export function variantFromArgs(args: string[]): Variant {
+export function variantFromArgs(args: string[], fallback: Variant = "staging"): Variant {
   const index = args.indexOf("--variant");
-  if (index === -1) return "production";
+  if (index === -1) return fallback;
   const value = args[index + 1];
   if (!VARIANTS.includes(value as Variant)) {
     throw new Error(`--variant must be one of ${VARIANTS.join(", ")}, not ${value}`);
@@ -331,23 +349,31 @@ export function variantFromArgs(args: string[]): Variant {
 }
 
 /**
- * Builds the variant for the App Store and uploads it to TestFlight, signed by hand
+ * Builds an iOS release for the chosen destination, signed by hand
  * with a distribution certificate from the keychain and the App Store profile the API
  * key keeps current, so it needs no Xcode account or development certificate (as on CI).
  * Returns the build number.
  */
-export async function runTestflight(options: {
+export async function runIosRelease(options: {
   key: AscKey;
-  upload: boolean;
-  variant?: Variant;
+  destination: "testflight" | "app-store" | "export";
+  variant: Variant;
   cwd?: string;
 }): Promise<string> {
+  const { destination, variant, key } = options;
+  if (destination === "testflight" && variant !== "staging") {
+    throw new Error("TestFlight uploads are only allowed for (S) Zami.");
+  }
+  if (destination === "app-store" && variant !== "production") {
+    throw new Error("App Store uploads require production Zami.");
+  }
+  const upload = destination !== "export";
   const sdk = execFileSync("xcrun", ["--sdk", "iphoneos", "--show-sdk-version"], {
     encoding: "utf8",
   }).trim();
   const sdkMajor = Number(sdk.split(".")[0]);
   if (!Number.isInteger(sdkMajor) || sdkMajor < 27) {
-    throw new Error(`Found iOS SDK "${sdk}". Select Xcode 27 or later to build for TestFlight.`);
+    throw new Error(`Found iOS SDK "${sdk}". Select Xcode 27 or later to build Zami for iOS.`);
   }
   console.log(`Building with iOS SDK ${sdk}`);
 
@@ -357,7 +383,7 @@ export async function runTestflight(options: {
   const archive = join(outDir, "Zami.xcarchive");
   const env = {
     ...process.env,
-    ZAMI_VARIANT: options.variant ?? "production",
+    ZAMI_VARIANT: variant,
     EXPO_NO_GIT_STATUS: "1",
   };
   const expoCli = createRequire(join(appDir, "package.json")).resolve("expo/bin/cli");
@@ -369,11 +395,15 @@ export async function runTestflight(options: {
     }),
   ) as { name: string; ios: { appleTeamId: string; bundleIdentifier: string } };
   const { appleTeamId: teamId, bundleIdentifier: bundleId } = config.ios;
+  const expectedBundleId =
+    variant === "staging" ? "com.leonsilicon.zami.staging" : "com.leonsilicon.zami";
+  if (bundleId !== expectedBundleId) {
+    throw new Error(`Expected ${expectedBundleId} for ${variant}, got ${bundleId}.`);
+  }
   console.log(`Building ${config.name} (${bundleId})`);
-  if (options.upload) await appRecord(options.key, bundleId);
 
   try {
-    const signing = await appStoreSigning(options.key, teamId, bundleId, config.name);
+    const signing = await appStoreSigning(key, teamId, bundleId, config.name);
     console.log(`Signing with ${signing.identity} and the profile "${signing.profileName}"`);
 
     // --clean: the generated project is the variant's alone (its bundle ID, name, schemes).
@@ -417,7 +447,13 @@ export async function runTestflight(options: {
     );
 
     const plist = join(outDir, "ExportOptions.plist");
-    writeFileSync(plist, exportOptions(signing, options.upload));
+    writeFileSync(plist, exportOptions(signing, upload));
+    if (upload) {
+      const app = await appRecord(key, bundleId);
+      // App Store and TestFlight share the upload endpoint. Check for automatic
+      // distribution recipients immediately before sending a production build.
+      if (destination === "app-store") await ensureNoBetaTesters(key, app.id);
+    }
     run(
       "xcrun",
       [
@@ -430,19 +466,23 @@ export async function runTestflight(options: {
         "-exportOptionsPlist",
         plist,
         "-authenticationKeyPath",
-        options.key.path,
+        key.path,
         "-authenticationKeyID",
-        options.key.id,
+        key.id,
         "-authenticationKeyIssuerID",
-        options.key.issuer,
+        key.issuer,
       ],
       iosDir,
     );
-    console.log(
-      options.upload
-        ? `\nUploaded build ${version}. It appears in TestFlight once App Store Connect has processed it.`
-        : `\nExported build ${version} to ${join(outDir, "export")}.`,
-    );
+    if (destination === "testflight") {
+      console.log(
+        `\nUploaded build ${version}. It appears in TestFlight once Apple has processed it.`,
+      );
+    } else if (destination === "app-store") {
+      console.log(`\nUploaded build ${version} to App Store Connect for App Store submission.`);
+    } else {
+      console.log(`\nExported build ${version} to ${join(outDir, "export")}.`);
+    }
     return version;
   } finally {
     // Leave the generated project as the app "Zami", which `vpx _dev` and the Maestro

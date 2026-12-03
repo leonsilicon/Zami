@@ -13,14 +13,15 @@ vpx _dev ios --device "iPhone Duo"   # anything after the target goes to the Exp
 A native run first brings Zam's web app up to date (`vpx _web build`, which the native
 build then copies into the app); `start` doesn't need it.
 
-## TestFlight
+## iOS releases
 
-`_testflight` requires Xcode 27 or later with the iOS 27 SDK or later. It builds the
-app for the App Store and uploads it to TestFlight.
+`_testflight` requires Xcode 27 or later with the iOS 27 SDK or later.
 
 ```sh
-ASC_KEY_ID=… ASC_ISSUER_ID=… ASC_KEY_PATH=path/to/AuthKey_….p8 vpx _testflight
-vpx _testflight --export-only   # stop after the signed .ipa (apps/zami/.build/testflight)
+export ASC_KEY_ID=… ASC_ISSUER_ID=… ASC_KEY_PATH=path/to/AuthKey_….p8
+vpx _testflight                # upload (S) Zami to TestFlight
+vpx _testflight --app-store    # upload Zami for manual App Store submission
+vpx _testflight --export-only  # export a signed Zami .ipa to apps/zami/.build/testflight
 ```
 
 The key can also come as its contents, in `ASC_KEY_P8`, as CI passes it.
@@ -42,9 +43,10 @@ exempt from export documentation (`ios.config.usesNonExemptEncryption`): it uses
 standard algorithms (Matrix's Olm/Megolm through matrix-sdk-crypto, and AES, HMAC, SHA-2
 and PBKDF2).
 
-The staging and production workflows both call `.github/workflows/zami-testflight.yml`.
-It uses GitHub's `xcode-27` runner and reads the key and distribution certificate from
-the repository's secrets. You can also run it from the Actions tab.
+The **Zami TestFlight** workflow in GitHub Actions builds "(S) Zami". The production
+workflow uploads "Zami" from the `production` branch and requires that the app have no
+active TestFlight testers. Both use GitHub's `xcode-27` runner and the signing credentials
+from the repository's secrets.
 
 ## App Store screenshots
 
