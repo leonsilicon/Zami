@@ -15,3 +15,6 @@ on screen until it ended.
   nothing to do when each one decrypted.
 - `bumpUnreadTick` bumps once for a burst of calls rather than once per event, so a large
   catch-up (or a room's worth of messages decrypting) doesn't re-derive the list per event.
+- `onAnyReceiptEvent` calls its subscribers once for the receipts of one turn of the event
+  loop, not once for each: a sync brings a receipt with every message (the SDK takes its
+  sender to have read it), and the app's subscriber looks through every room each time.

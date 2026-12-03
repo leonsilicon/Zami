@@ -95,6 +95,16 @@ Each is a codemod in `configs/patches/codemods/` (its README says why), or Zami'
   room or decrypting every saved message (`zam.defer-replay-crypto`). It also survives a
   launch (`zam.keep-sync-cache`): upstream, every other launch lost it and started from a
   full sync.
+- **Answering at once**: what a launch has to do after the app is on screen gives way to
+  what the app is asked to do (`turns.ts` in the plugins package). The saved sync is
+  replayed a few rooms at a time, the open room first, one slice in each frame the page
+  draws; so is a sync that brings many rooms after a while away. The saved rooms' unread
+  messages are decrypted a few in each frame; and the launch page and the SDK's store are
+  saved when the page isn't being used (`zam.defer-replay-crypto`, `zam.connect-at-launch`,
+  `zam.quiet-sync-replay`). All of it waits while the page is touched, typed in or
+  scrolled. Before, the page's one thread was held from the moment the app was drawn
+  until every saved room was in, and then by the decryption of their messages, back to
+  back: the app was on screen and took no tap.
 - **No Zam updates** (`zam.no-zam-updates`): Zam's Android updater would offer Zam's own
   APKs and web bundles; Zami's builds come from the App Store and TestFlight.
 - **react-native-webview** (`react-native-webview`, a bun patch): hooks the shell needs to

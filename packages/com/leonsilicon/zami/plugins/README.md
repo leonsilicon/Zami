@@ -164,6 +164,12 @@ saved with it, so a plugin's styles apply to the copy before the plugin has load
 `performance.getEntriesByType("mark")` has `zami-launch:drawn`, `:shell`, `:ready`,
 `:handoff` and `:saved` next to Zam's own `zam-boot:` marks.
 
+The frame stays until the room under it is the one the launch ends up showing: the app is
+drawn first from the room's saved stand-in, whose messages are still encrypted, and the
+saved sync is replayed right after, that room first (`zam.defer-replay-crypto`). A page is
+saved only while the page isn't being used: copying the app's DOM holds its thread for a
+moment.
+
 ### Stores and runes
 
 Zam's stores are Svelte 5 runes. Read and assign them as the app does
@@ -196,6 +202,13 @@ Zam's CSP allows; it allows no inline scripts or `eval`, in the page or in a con
   Zam's plugin host build `zam.zami` from `globalThis.__zamiHost`.
 - `zamiInit()` applies the registered home before session restore, starts loading the
   encryption module while the app loads, and loads early plugins before the first render.
+- `turns.ts` is how a launch's work gives way to what the page is asked to do: `turn()` (a
+  turn of the event loop, in which queued input and a frame run), `frame()`, `giveWay()`
+  (a turn, and then for as long as the page is being touched, typed in or scrolled, up to
+  the work's patience) and `pace()` (slices of a long job, optionally one in each frame).
+  A scroll counts as use only when it follows the person's own input: the app scrolls its
+  own panes as it loads. Zam's patched code imports them from the runtime
+  (`zam.defer-replay-crypto`, `zam.connect-at-launch`, `zam.warm-room-startup`).
 - The modules the app loads as it starts are built into a few chunks (`chunks.ts`). Left to
   the bundler, every module a plugin can import would be a chunk of its own, and a launch
   would load some 860 of them, a request each.

@@ -55,12 +55,23 @@ const receiptSubscribers = new Set<() => void>();
 export function onAnyReceiptEvent(callback: () => void): () => void {
     if (!matrixClient) return () => {};
     const client = matrixClient;
+    // A sync brings a receipt with every message (the SDK takes its sender
+    // to have read it), and what's told here looks through every room: once
+    // for the receipts of one turn of the event loop, not once for each.
+    let told = false;
+    let subscribed = true;
     const handler = () => {
-        if (initialSyncComplete) callback();
+        if (!initialSyncComplete || told) return;
+        told = true;
+        setTimeout(() => {
+            told = false;
+            if (subscribed) callback();
+        }, 0);
     };
     receiptSubscribers.add(callback);
     client.on(RoomEvent.Receipt as never, handler as never);
     return () => {
+        subscribed = false;
         receiptSubscribers.delete(callback);
         client.off(RoomEvent.Receipt as never, handler as never);
     };

@@ -21,6 +21,7 @@ import {
 } from "#launch-page";
 import LaunchSplash from "#launch-splash";
 import { importModule, requireModule } from "#registry";
+import { inUse, watchInput } from "#turns";
 
 /** The app's shell has drawn what the frame shows once nothing in it has changed for this long, */
 const QUIET_MS = 50;
@@ -42,6 +43,8 @@ const TYPED_TIMEOUT_MS = 45_000;
  */
 const SAVE_QUIET_MS = 1500;
 const SAVE_INTERVAL_MS = 60_000;
+/** A save that's due while the page is in use is tried again this much later. */
+const SAVE_RETRY_MS = 400;
 /** The largest page the shell keeps (launch-frame.ts in @-/com.leonsilicon.zami.shell). */
 const MAX_PAGE_LENGTH = 2_800_000;
 /** Zami's tab bar (navigation.css): the chrome every launch of an account opens with. */
@@ -282,6 +285,41 @@ function carryComposer(frame: LaunchFrame, app: HTMLElement): void {
 /** The messages of a timeline (Zam's MessageItem). */
 const MESSAGE = "[data-event-id]";
 
+/** How many of a room's newest messages a launch shows without scrolling, at most. */
+const SHOWN_MESSAGES = 30;
+
+interface TimelineEvent {
+  isBeingDecrypted(): boolean;
+}
+
+/** What the frame's hand-over asks of Zam's client (and of `zam.defer-replay-crypto`). */
+interface ClientModule {
+  getRoom(roomId: string): { getLiveTimeline(): { getEvents(): TimelineEvent[] } } | null;
+  isRoomCachedOnly(roomId: string): boolean;
+  isSavedSyncReplaying?(): boolean;
+}
+
+/**
+ * Whether the room the app shows is the one a launch ends up showing. The app is drawn
+ * first from the room's saved stand-in, whose messages are still encrypted, and the sync
+ * saved on the device is replayed right after (the open room first): until that room has
+ * taken the stand-in's place and its newest messages are read, what's under the frame
+ * isn't what the frame shows.
+ */
+function roomAtRest(): boolean {
+  const roomId = roomsState()?.activeRoomId;
+  if (!roomId) return true;
+  try {
+    const client = requireModule("$lib/matrix/client") as unknown as ClientModule;
+    if (client.isSavedSyncReplaying?.() && client.isRoomCachedOnly(roomId)) return false;
+    const events = client.getRoom(roomId)?.getLiveTimeline().getEvents() ?? [];
+    return !events.slice(-SHOWN_MESSAGES).some((event) => event.isBeingDecrypted());
+  } catch {
+    // (Zam's client isn't what this expects: the frame goes by what's drawn.)
+    return true;
+  }
+}
+
 /**
  * Whether the app's timeline has come to rest as a launch shows one: with messages, at its
  * newest (unless the frame's wasn't), and nothing still loading in view.
@@ -340,7 +378,7 @@ function whenShellReady(frame: LaunchFrame, done: (app: HTMLElement | null) => v
     const rested =
       timeline === null ||
       away ||
-      (app !== null && timelineAtRest(app, atNewest)) ||
+      (app !== null && timelineAtRest(app, atNewest) && roomAtRest()) ||
       (readyAt !== undefined && now - readyAt >= TIMELINE_MS);
     const settled =
       readyAt !== undefined && rested && (now - changed >= QUIET_MS || now - readyAt >= SETTLE_MS);
@@ -475,10 +513,15 @@ function startSaving(): void {
       console.warn("[zami] couldn't save the launch page", error);
     }
   };
+  // Copying the app's DOM holds the page's thread for a moment: not while it's in use.
+  const saveWhenQuiet = () => {
+    if (inUse()) timer = setTimeout(saveWhenQuiet, SAVE_RETRY_MS);
+    else saveNow();
+  };
   const schedule = () => {
     if (timer !== undefined || document.visibilityState === "hidden") return;
     const wait = Math.max(SAVE_QUIET_MS, SAVE_INTERVAL_MS - (performance.now() - saved));
-    timer = setTimeout(saveNow, wait);
+    timer = setTimeout(saveWhenQuiet, wait);
   };
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "hidden") saveNow();
@@ -577,6 +620,8 @@ async function applyRegisteredHome(): Promise<void> {
  * `init` hook).
  */
 export async function startLaunch(): Promise<void> {
+  // From the start: what a launch has to do gives way to what the page is asked to do.
+  watchInput();
   // The page the shell holds is the one this launch's frame was drawn from, whoever's it is.
   const frame = globalThis.__zamiLaunch;
   held = frame ? { userId: frame.userId, look: null } : undefined;

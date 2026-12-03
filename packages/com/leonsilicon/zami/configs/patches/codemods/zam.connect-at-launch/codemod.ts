@@ -10,6 +10,10 @@ export default function codemod(root: SgRoot): string | null {
       contains: "function getSyncDbName(",
       from: `function getSyncDbName(userId: string, deviceId: string): string {`,
       to: `const SAVED_SYNC_TOKEN_KEY = "zami_saved_sync_token";
+/** The store's first save of a launch isn't made before the launch is this old. */
+const SAVE_AFTER_LAUNCH_MS = 8000;
+/** How long a save that's due waits for the page to stop being used. */
+const SAVE_PATIENCE_MS = 30_000;
 
 /**
  * Zami's shell asks the server what changed since the saved sync as a launch
@@ -32,8 +36,39 @@ function connectAtLaunch(
         return Promise.resolve();
     };
     const save = store.save.bind(store);
+    const opened = performance.now();
+    let waiting: Promise<void> | null = null;
+    /** Has a save that's waiting made now. */
+    let hurry: (() => void) | null = null;
+    // The page is left: nobody is using it, and it may not come back.
+    document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "hidden") hurry?.();
+    });
     store.save = (force?: boolean): Promise<void> => {
-        if (!force && !store.wantsSave()) return Promise.resolve();
+        if (force) return write();
+        if (!store.wantsSave()) return Promise.resolve();
+        // A save writes everything the store holds in one go, on the main
+        // thread (0.1 s for 300 rooms on a desktop, several times that on a
+        // phone), and the first one is due as soon as a launch has
+        // connected: just as the app is first being used. It waits for the
+        // launch to be over and for a moment when the page isn't in use,
+        // and the sync loop, which only asks for it, doesn't wait for it.
+        waiting ??= new Promise<void>((resolve) => {
+            hurry = resolve;
+            setTimeout(
+                () => void giveWay(SAVE_PATIENCE_MS).then(resolve),
+                Math.max(0, SAVE_AFTER_LAUNCH_MS - (performance.now() - opened)),
+            );
+        })
+            .then(write)
+            .catch(() => {})
+            .finally(() => {
+                waiting = null;
+                hurry = null;
+            });
+        return Promise.resolve();
+    };
+    const write = (): Promise<void> => {
         // Both take the sync as it is now: the token is of what gets saved.
         const saved = save(true);
         const token = store.getSavedSyncToken();

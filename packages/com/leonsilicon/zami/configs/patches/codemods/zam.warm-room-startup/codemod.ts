@@ -209,6 +209,10 @@ const clientEdits = [
             const saved = savedServerVersions(client);
             const versions = saved ? Promise.resolve(saved) : live;
             await versions.catch(() => {});
+            // The shell was published just now and is drawn in this turn.
+            // The next one is the page's: it draws the shell and takes a
+            // tap before the SDK starts on the saved sync.
+            await turn();
             if (!canStart()) return;
             // Reuse the settled result even on failure, so startClient can
             // continue offline without launching another blocking request.
@@ -241,10 +245,10 @@ const clientEdits = [
     if (warm) {
         watchKeysVerdict();
         onStateChange("RECONNECTING");
-        // The saved sync replays in the turn the shell is drawn in, not
-        // after it: what the server has since (asked for as the page
-        // started, by Zami's shell) can then follow it at once, so the
-        // first frame of the app is already connected.
+        // The saved sync is replayed right after the shell is drawn, in
+        // slices that give way to the page (zam.defer-replay-crypto), and
+        // what the server has since (asked for as the page started, by
+        // Zami's shell) follows it without waiting for the network.
         void startLiveSync().catch((err) => {
             if (!canStart()) return;
             console.warn("[matrix] cached launch could not start sync", err);
@@ -484,6 +488,9 @@ const PREFERRED_DECRYPT_WAIT_MS = 500;
     to: `    preferredRoomId?: string | null,
 ): Promise<void> {
     const preferred = preferredRoomId ? cache.rooms.get(preferredRoomId) : undefined;
+    // While the saved sync replays, the SDK is about to have these rooms:
+    // decrypting their stand-ins now would be done twice, and in its way.
+    await savedSyncReplayed();
     // A room the SDK has by now is shown from there, not from its saved
     // stand-in: the SDK decrypts its own.
     const shown = (room: Room): boolean => !client.getRoom(room.roomId);
