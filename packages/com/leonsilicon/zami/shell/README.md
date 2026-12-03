@@ -30,25 +30,91 @@ bootstrap as a document-start script instead.
 
 ## The launch frame
 
-The first thing a launch paints is the app as it last looked, with a composer that takes
-typing, before any of the web app's code has loaded:
+The first thing the web view paints is the app as it last looked, with a composer that
+takes typing and a tab bar that takes a tap, before any of the web app's code has loaded:
 
 1. As the app is left (and a moment after it changes), the page sends a copy of its DOM,
    the launch page (`launch.ts` in `@-/com.leonsilicon.zami.plugins`).
 2. The shell keeps it natively (`launch-store.ts`, expo-sqlite's key-value store), reads it
    as it starts, and puts it in the script every page runs first, after the bootstrap
    (`launch-frame.ts`).
-3. That script draws the page as soon as the document has a body, if this launch opens on
-   what it shows: the same account, build and width, with the same home registered. It
-   tells the shell once it has painted, and the shell shows the web view then, without
-   waiting for the page to finish loading.
-4. The app takes the frame off once its own shell shows a composer underneath. What was
-   typed goes to the real composer, with the keyboard, and is sent if the frame's send
-   button was pressed.
+3. That script draws the page as soon as the document has a body. It tells the shell once
+   it has painted (`launchDrawn`), and the shell shows the web view then, without waiting
+   for the page to finish loading. A launch with no frame says so (`launchUndrawn`), and
+   its web view is shown once the page has loaded. (A load can end before a frame has
+   painted, so the end of a load alone doesn't show a web view that's to draw one.)
+4. The app takes the frame off once its own shell shows the same thing underneath: a
+   composer, and a conversation that has come to rest. What was typed goes to the real
+   composer, with the keyboard, and is sent if the frame's send button was pressed. A tab
+   that was tapped is the one the app opens on.
+
+Every launch that restores an account draws a frame. The page is drawn whole when the
+launch opens on what it shows: the same account at the same width, with the same home
+registered. Another build's page is drawn too (an update is the launch with the most to
+load), with the new build's stylesheets. Otherwise the frame is the page's chrome alone,
+the tab bar, in its place over the app's background: another account's page, another
+width's, or a page that was saved as chrome because the app was showing something a launch
+doesn't open on. Only a launch that restores no account (the sign-in form) draws nothing.
 
 The launch page is the last screen as it was shown, so it holds what was on it (names,
 and messages if a conversation was open) outside Zam's own storage, in the app's sandbox.
 It's replaced as the app is used and deleted when the account signs out.
+
+## The launch snapshot
+
+A frame needs a web view to be drawn in, and a web view needs React Native to have started
+and its own process to have loaded the page. Until then a launch shows the launch snapshot:
+a picture of the app's window, which the native module puts over the window as it first
+appears, before React Native has loaded (`ZamiLaunchSnapshot` in `ios/` and `android/`).
+
+1. Whenever the page saves a launch page, it says what the app shows (`view` in the
+   message, and `launchView` when only that changes). If that's the page, whole, with
+   nothing over the app (a dialog isn't part of the page) and the keyboard down, the shell
+   takes a picture of its window (`launch-snapshot.ts`). So does the native side as the app
+   is left, for a page that's saved once the app is in the background.
+2. The next launch shows the picture from its first frame, if the window is the size it
+   was. Touches go through it.
+3. The shell takes it off once the web view has painted (the frame, or the page with no
+   frame). The native side first waits for the web view to put on screen what its page
+   drew, which takes a moment longer than drawing it, so nothing shows through in between.
+   The picture goes after eight seconds whatever happens.
+
+A picture is only as true as the page it was taken of. When a page is saved and no
+picture can be taken, the one that's kept stays if it shows the same room, and otherwise
+is cut down to its chrome: the strip above the web view and the tab bar, over the tab
+bar's colour. It's forgotten when the account signs out, and when the app's look (its
+theme) is no longer the picture's. It's kept in the app's caches, and holds what the
+launch page holds.
+
+The colour the shell draws around the web view is the page's theme colour, which the shell
+also keeps between launches: the first frame React Native draws has it before the page
+has loaded.
+
+## Connecting as the page starts
+
+Reconnecting to the homeserver waits for three answers: the account's push rules, its sync
+filter, then the sync for what changed since the app last ran. The SDK asks for them one
+after the other, and only once the web app has loaded, opened its stores and replayed the
+sync it saved. So the script every page runs first sends them itself, together, before
+anything else (`launch-requests.ts`):
+
+1. It reads the account the launch restores from Zam's registry in `localStorage`, the
+   requests the launch before made (`zami_launch_requests`, which this script records as
+   the app connects), and the token of the sync the app has saved (`zami_saved_sync_token`,
+   which the `zam.connect-at-launch` codemod writes whenever the SDK's store saves).
+2. It sends those requests with the account's access token, to the account's homeserver
+   only.
+3. When the app asks for exactly one of them (the same URL, with the same access token), it
+   is handed that answer, which is usually there already. The text is given without waiting
+   for a turn of the event loop, so the SDK goes from its saved sync straight on to what's
+   new.
+
+A request the app never asks for is never used, and neither is one that failed or was
+refused: the app then asks the server itself, and handles what it says as before. That
+covers a sync from a token the store doesn't have (the app was closed between a sync and
+its save), an access token that was refreshed, and an account using sliding sync. An
+unused sync answer isn't acknowledged, since only the next sync's token does that: the
+server sends what was in it again.
 
 ## Capacitor's native side
 
@@ -92,4 +158,8 @@ instead of scrolling away. Links to other sites open in their apps.
 
 `__tests__/bridge.test.ts` runs the bootstrap in a sandboxed `window` with the real
 `@capacitor/core` and the bridge carrying its messages. `__tests__/launch-frame.test.ts`
-runs the launch frame the same way: which launches it draws the saved page on.
+runs the launch frame the same way: which launches it draws the saved page on, which get
+its tab bar alone, and what a tap on a tab does.
+`__tests__/launch-requests.test.ts` runs the launch's first requests against a stand-in
+page: which are sent, when an answer is handed over, and when the app asks the server
+itself.

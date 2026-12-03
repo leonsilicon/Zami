@@ -27,17 +27,6 @@ function easProjectId(): string | undefined {
   return typeof id === "string" && id !== "" ? id : undefined;
 }
 
-/**
- * Java's String.hashCode(). Zam takes a room's notifications down by this hash of its room
- * id, which is how its Android service ids them (push.ts `dismissNativeRoomNotifications`),
- * so delivered notifications are listed under it.
- */
-export function javaStringHash(value: string): number {
-  let hash = 0;
-  for (let i = 0; i < value.length; i++) hash = (Math.imul(31, hash) + value.charCodeAt(i)) | 0;
-  return hash;
-}
-
 function permission(status: Notifications.NotificationPermissionsStatus): {
   receive: "granted" | "denied" | "prompt";
 } {
@@ -57,9 +46,8 @@ interface DeliveredNotification {
 function describe(notification: Notifications.Notification): DeliveredNotification {
   const { content, identifier } = notification.request;
   const data = (content.data ?? {}) as Record<string, unknown>;
-  const roomId = typeof data.room_id === "string" ? data.room_id : undefined;
   return {
-    id: roomId === undefined ? identifier : String(javaStringHash(roomId)),
+    id: identifier,
     ...(content.title ? { title: content.title } : {}),
     ...(content.subtitle ? { subtitle: content.subtitle } : {}),
     ...(content.body ? { body: content.body } : {}),
@@ -104,17 +92,6 @@ export function createPushNotificationsPlugin(): ShellPlugin {
     }
   }
 
-  /** The delivered notifications behind the ids Capacitor listed them under. */
-  async function identifiersFor(ids: Set<string>): Promise<string[]> {
-    const presented = await Notifications.getPresentedNotificationsAsync();
-    return presented
-      .filter((notification) => {
-        const described = describe(notification);
-        return ids.has(described.id) || ids.has(notification.request.identifier);
-      })
-      .map((notification) => notification.request.identifier);
-  }
-
   return {
     name: "PushNotifications",
     methods: {
@@ -145,7 +122,7 @@ export function createPushNotificationsPlugin(): ShellPlugin {
             .filter((id): id is string | number => typeof id === "string" || typeof id === "number")
             .map(String),
         );
-        for (const identifier of await identifiersFor(ids)) {
+        for (const identifier of ids) {
           await Notifications.dismissNotificationAsync(identifier);
         }
       },
@@ -195,6 +172,7 @@ export function createPushNotificationsPlugin(): ShellPlugin {
                 ? "tap"
                 : response.actionIdentifier,
             notification: describe(response.notification),
+            inputValue: response.userText,
           },
           // A tap that launched the app comes before Zam's listener does.
           { retain: true },

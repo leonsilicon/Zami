@@ -51,11 +51,38 @@ export interface DebugMessage {
   error?: string;
 }
 
+/**
+ * What the app shows as it saves a launch page, for the picture the shell takes of its
+ * window then (launch-snapshot.ts).
+ */
+export interface LaunchView {
+  /** Names what the page shows: a picture of the same thing can stand in for it. */
+  key: string;
+  /** Whether the page is all of what a launch opens on, not just its chrome. */
+  whole: boolean;
+  /** Whether the window shows the page and nothing else: no dialog is over the app. */
+  shown: boolean;
+  /** Names how the app looks (its theme): a picture of another look is forgotten. */
+  look: string;
+  /** The top of the chrome (the tab bar), from the top of the page (CSS pixels). */
+  chromeTop: number | null;
+  /** The colour that stands in for the page where only its chrome is shown. */
+  background: string;
+}
+
 /** The app as it looks now, for the next launch to open on (launch-frame.ts); null forgets it. */
 export interface LaunchPageMessage {
   type: "zami";
   event: "launchPage";
   page: string | null;
+  view?: LaunchView;
+}
+
+/** The app shows the page it last saved differently now: a dialog over it came or went. */
+export interface LaunchViewMessage {
+  type: "zami";
+  event: "launchView";
+  view: LaunchView;
 }
 
 /** The launch frame has painted: the web view has something to show before the app has loaded. */
@@ -64,13 +91,21 @@ export interface LaunchDrawnMessage {
   event: "launchDrawn";
 }
 
+/** This launch has no frame to draw: the web view shows the page once it has loaded. */
+export interface LaunchUndrawnMessage {
+  type: "zami";
+  event: "launchUndrawn";
+}
+
 export type PageMessage =
   | CapacitorCall
   | ThemeMessage
   | BottomInsetMessage
   | DebugMessage
   | LaunchPageMessage
-  | LaunchDrawnMessage;
+  | LaunchViewMessage
+  | LaunchDrawnMessage
+  | LaunchUndrawnMessage;
 
 export interface CallError {
   message: string;
@@ -88,6 +123,28 @@ export interface CallResult {
   save?: boolean;
   data?: unknown;
   error?: CallError;
+}
+
+function parseLaunchView(value: unknown): LaunchView | undefined {
+  if (typeof value !== "object" || value === null) return undefined;
+  const { key, whole, shown, look, chromeTop, background } = value as Record<string, unknown>;
+  if (
+    typeof key !== "string" ||
+    typeof whole !== "boolean" ||
+    typeof shown !== "boolean" ||
+    typeof look !== "string" ||
+    typeof background !== "string"
+  ) {
+    return undefined;
+  }
+  return {
+    key,
+    whole,
+    shown,
+    look,
+    chromeTop: typeof chromeTop === "number" && Number.isFinite(chromeTop) ? chromeTop : null,
+    background,
+  };
 }
 
 export function parsePageMessage(raw: string): PageMessage | null {
@@ -131,10 +188,18 @@ export function parsePageMessage(raw: string): PageMessage | null {
     record.event === "launchPage" &&
     (typeof record.page === "string" || record.page === null)
   ) {
-    return { type: "zami", event: "launchPage", page: record.page };
+    const view = record.page === null ? undefined : parseLaunchView(record.view);
+    return { type: "zami", event: "launchPage", page: record.page, ...(view ? { view } : {}) };
+  }
+  if (record.type === "zami" && record.event === "launchView") {
+    const view = parseLaunchView(record.view);
+    return view ? { type: "zami", event: "launchView", view } : null;
   }
   if (record.type === "zami" && record.event === "launchDrawn") {
     return { type: "zami", event: "launchDrawn" };
+  }
+  if (record.type === "zami" && record.event === "launchUndrawn") {
+    return { type: "zami", event: "launchUndrawn" };
   }
   if (record.type === "zami" && record.event === "theme" && typeof record.color === "string") {
     return { type: "zami", event: "theme", color: record.color };

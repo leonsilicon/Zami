@@ -1,81 +1,198 @@
 import type { SgRoot } from "@codemod.com/jssg-types/main";
 import { editNodes } from "@-/com.leonsilicon.zami.configs.patches.codemods";
 
-const DEVICE_NAME = '`${Capacitor.getPlatform() === "ios" ? "iOS" : "Android"} (${deviceId})`';
-
-/**
- * Zam's native pusher is Zam's Android app's: app id `moe.crafty.matrix` (what Zam's Sygnal
- * serves), "Zam" on "Android (<device id>)", and a `default_payload` its Android service
- * reads to write the notification itself. In the Zami app it goes to Zami's push gateway,
- * which sends it through Expo's push service, so it's the gateway's:
- *
- * - the app's own id (com.leonsilicon.zami, or .staging for the staging app), which the
- *   gateway serves (its APP_IDS), from the shell's bootstrap (`__zamiShell.appId`);
- * - "Zami", on the platform it runs on (how a homeserver lists it, and how Zam finds its own
- *   stale pushers, so that search uses the same name);
- * - the alert the OS shows (`default_payload.expo`, the Expo message's own fields): Zam's
- *   generic text, as pushes are event_id_only and carry no message content.
- */
+/** Give Zam's native pusher the identity and alert format of Zami's Expo gateway. */
 export default function codemod(root: SgRoot): string | null {
   return editNodes(root, [
     {
-      kinds: ["import_statement"],
-      contains: 'import { WEBPUSH_APP_ID } from "$lib/webPush";',
-      from: 'import { WEBPUSH_APP_ID } from "$lib/webPush";',
-      to:
-        'import { WEBPUSH_APP_ID } from "$lib/webPush";\n' +
-        "// Zami: the alert Zami's push gateway shows.\n" +
-        'import { GENERIC_NOTIFICATION_BODY } from "$lib/utils/notificationPrivacy";',
-      marker: 'import { GENERIC_NOTIFICATION_BODY } from "$lib/utils/notificationPrivacy";',
-    },
-    {
-      kinds: ["lexical_declaration"],
+      kinds: ["program"],
       contains: "const APP_ID =",
-      from: 'const APP_ID = "moe.crafty.matrix";',
-      to:
-        "// Zami: the app's own id (com.leonsilicon.zami, or .staging for the staging app),\n" +
-        "// which Zami's push gateway serves (its APP_IDS).\n" +
-        "const APP_ID: string =\n" +
-        "    (globalThis as { __zamiShell?: { appId?: string | null } }).__zamiShell\n" +
-        '        ?.appId ?? "com.leonsilicon.zami";',
+      from: 'const APP_ID = isIos() ? "moe.crafty.matrix.ios" : "moe.crafty.matrix";',
+      to: `const APP_ID: string =
+    (globalThis as { __zamiShell?: { appId?: string | null } }).__zamiShell
+        ?.appId ?? "com.leonsilicon.zami";`,
       marker: "__zamiShell?: { appId?: string | null }",
     },
     {
-      kinds: ["object"],
+      kinds: ["program"],
       contains: 'app_display_name: "Zam",',
-      from: 'app_display_name: "Zam",\n            device_display_name: `Android (${deviceId})`,',
-      to:
-        "// Zami: the Zami app, on the platform it runs on.\n" +
-        '            app_display_name: "Zami",\n' +
-        `            device_display_name: ${DEVICE_NAME},`,
+      from: 'app_display_name: "Zam",',
+      to: 'app_display_name: "Zami",',
       marker: 'app_display_name: "Zami",',
     },
     {
-      // The same object as the edit above (an edit can't be inside another's node).
-      kinds: ["object"],
-      contains: 'app_display_name: "Zam",',
-      from: "default_payload: { zam_account: userId },",
-      to:
-        "// Zami: plus the alert the OS shows, which Zami's push gateway\n" +
-        "                // hands Expo (mutable-content would let an iOS extension rewrite it).\n" +
-        "                default_payload: {\n" +
-        "                    zam_account: userId,\n" +
-        "                    expo: {\n" +
-        "                        body: GENERIC_NOTIFICATION_BODY,\n" +
-        '                        sound: "default",\n' +
-        '                        ...(Capacitor.getPlatform() === "ios"\n' +
-        "                            ? { mutableContent: true }\n" +
-        "                            : {}),\n" +
-        "                    },\n" +
-        "                },",
-      marker: "body: GENERIC_NOTIFICATION_BODY,",
+      kinds: ["program"],
+      contains: "function apnsPayload",
+      from: `/**
+ * iOS: Sygnal sends \`default_payload\` as the APNs payload base. The
+ * notification service extension (ios/App/NotificationService) only runs for
+ * a visible alert with mutable-content, so the pusher carries a placeholder
+ * alert that the extension replaces with the real sender and text.
+ */
+function apnsPayload<T extends object>(
+    tagPayload: T,
+): T | Record<string, unknown> {
+    if (!isIos()) return tagPayload;
+    const base =
+        (tagPayload as { default_payload?: Record<string, unknown> })
+            .default_payload ?? {};
+    return {
+        default_payload: {
+            ...base,
+            aps: {
+                "mutable-content": 1,
+                alert: { body: t("notificationPrivacy.newMessage") },
+                sound: "default",
+            },
+        },
+    };
+}`,
+      to: `/** Add the Expo alert alongside Zam's opaque account tag. */
+function expoPayload(tagPayload: ReturnType<typeof pushTagPayload>) {
+    return {
+        default_payload: {
+            ...tagPayload.default_payload,
+            expo: {
+                body: t("notificationPrivacy.newMessage"),
+                sound: "default",
+                ...(isIos() ? { mutableContent: true } : {}),
+            },
+        },
+    };
+}`,
+      marker: "function expoPayload(",
     },
     {
-      kinds: ["parenthesized_expression"],
-      contains: "p.app_id === APP_ID &&",
-      from: "p.device_display_name === `Android (${deviceId})` &&",
-      to: `p.device_display_name === ${DEVICE_NAME} &&`,
-      marker: `p.device_display_name === ${DEVICE_NAME}`,
+      kinds: ["program"],
+      contains: "apnsPayload(pushTagPayload",
+      from: "...apnsPayload(pushTagPayload(ensurePushTag(userId))),",
+      to: "...expoPayload(pushTagPayload(ensurePushTag(userId))),",
+      marker: "expoPayload(pushTagPayload(ensurePushTag(userId)))",
+    },
+    {
+      kinds: ["program"],
+      contains: `import { nativeNotificationIds`,
+      from: `import { nativeNotificationIds } from "$lib/utils/nativeNotificationId";
+import { ensurePushTag } from "$lib/stores/accounts.svelte";
+import { pushTagPayload } from "$lib/utils/pushTag";
+import { navigateToRoom } from "$lib/stores/rooms.svelte";
+`,
+      to: `import { accountsState, ensurePushTag } from "$lib/stores/accounts.svelte";
+import { LEGACY_PUSH_ACCOUNT_FIELD, PUSH_TAG_FIELD, pushTagPayload } from "$lib/utils/pushTag";
+`,
+      marker: `import { accountsState, ensurePushTag }`,
+    },
+    {
+      kinds: ["program"],
+      contains: `// User tapped a notification`,
+      from: `        (action) => {
+            if (isIos()) {
+                runIosNotificationAction(
+                    action.actionId,
+                    action.notification.data,
+                    action.inputValue,
+                );
+                return;
+            }
+            const roomId = action.notification.data?.room_id;
+            // event_id_only FCM data carries the event; thread it so the tap
+            // jumps to the exact message, not just the room.
+            const eventId = action.notification.data?.event_id;
+            if (roomId) {
+                // Navigate to the room (switching space if needed).
+                navigateToRoom(roomId, eventId);
+            }
+        },
+`,
+      to: `        (action) => {
+            const data = action.notification.data;
+            runExpoNotificationAction(
+                action.actionId,
+                { ...data, user_id: expoNotificationAccount(data) },
+                action.inputValue,
+            );
+        },
+`,
+      marker: `runExpoNotificationAction(
+                action.actionId,`,
+    },
+    {
+      kinds: ["program"],
+      contains: `function runIosNotificationAction(`,
+      from: `/**
+ * iOS notification taps and actions reach the same window hooks the Android
+ * MainActivity calls. On a cold start AppShell may not have defined them yet,
+ * so wait for the hook (every 500 ms, up to 3 minutes, like MainActivity).
+ */
+function runIosNotificationAction(
+`,
+      to: `/** Resolve the gateway's opaque account tag against this device's registry. */
+function expoNotificationAccount(data?: Record<string, unknown>): string | undefined {
+    const tag = data?.[PUSH_TAG_FIELD];
+    if (typeof tag === "string")
+        return accountsState.registry.accounts.find((account) => account.pushTag === tag)?.userId;
+    const legacyAccount = data?.[LEGACY_PUSH_ACCOUNT_FIELD];
+    return typeof legacyAccount === "string" ? legacyAccount : undefined;
+}
+
+/** Wait for Zam's notification hook when a tap starts the app. */
+function runExpoNotificationAction(
+`,
+      marker: `function expoNotificationAccount(`,
+    },
+    {
+      kinds: ["program"],
+      contains: `export async function dismissNativeRoomNotifications(`,
+      from: `/**
+ * Take down \`userId\`'s Android notifications of rooms that have been read
+ * (here or on another device). MatrixMessagingService posts one per account
+ * and room (nativeNotificationId.ts); a server that sends no "clear" push
+ * would otherwise leave them up after the messages were read. Another
+ * account's notification for the same room stays up.
+ */
+export async function dismissNativeRoomNotifications(
+    userId: string | null,
+    roomIds: readonly string[],
+): Promise<void> {
+    if (!Capacitor.isNativePlatform() || roomIds.length === 0) return;
+    try {
+        const wanted = new Set(
+            roomIds.flatMap((r) =>
+                nativeNotificationIds(userId, r).map((id) => String(id)),
+            ),
+        );
+        const { notifications } =
+            await PushNotifications.getDeliveredNotifications();
+        // iOS: APNs picks the request ids, so match the room and account the
+        // notification service extension put in userInfo instead.
+        const rooms = new Set(roomIds);
+        const hits = isIos()
+            ? notifications.filter(
+                  (n) =>
+                      rooms.has(n.data?.room_id) &&
+                      (!userId || n.data?.user_id === userId),
+              )
+            : notifications.filter((n) => wanted.has(String(n.id)));
+`,
+      to: `/** Remove delivered Expo notifications for the rooms this account has read. */
+export async function dismissNativeRoomNotifications(
+    userId: string | null,
+    roomIds: readonly string[],
+): Promise<void> {
+    if (!Capacitor.isNativePlatform() || roomIds.length === 0) return;
+    try {
+        const rooms = new Set(roomIds);
+        const { notifications } =
+            await PushNotifications.getDeliveredNotifications();
+        const hits = notifications.filter(({ data }) => {
+            if (!rooms.has(data?.room_id)) return false;
+            if (!userId) return true;
+            const account = expoNotificationAccount(data);
+            if (account) return account === userId;
+            return !data?.[PUSH_TAG_FIELD] && accountsState.registry.activeUserId === userId;
+        });
+`,
+      marker: `Remove delivered Expo notifications`,
     },
   ]);
 }
