@@ -6,5 +6,11 @@
   "type": "module",
   "dependencies": {
     "@-/com.leonsilicon.zami.push-gateway": "workspace:*"
+  },
+  "devDependencies": {
+    "@cloudflare/vite-plugin": "catalog:",
+    "cf": "catalog:",
+    "vite": "catalog:",
+    "vite-plus": "catalog:"
   }
 }

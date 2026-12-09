@@ -1,9 +1,9 @@
-// The Worker: @-/com.leonsilicon.zami.push-gateway, configured from wrangler.jsonc.
+// The Worker: @-/com.leonsilicon.zami.push-gateway, configured from cloudflare.config.ts.
 import { createGateway } from "@-/com.leonsilicon.zami.push-gateway";
 
 /**
- * Secrets, set with `vpx wrangler secret put`. Optional, so wrangler.jsonc doesn't list them
- * as required and `wrangler types` doesn't know them.
+ * Secrets, set with `vpx cf workers secrets update`. Optional, so cloudflare.config.ts doesn't
+ * declare them and `Env` (env.d.ts) doesn't know them.
  */
 interface Secrets {
   /** Expo's access token, needed once the Expo project turns enhanced push security on. */

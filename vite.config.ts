@@ -8,15 +8,15 @@ import { defineConfig } from "vite-plus";
 const upstream = ["repos/**"];
 
 // Generated: native projects (Expo prebuild), Expo's cache, the web app's build, the bun
-// patches the codemods generate, and Wrangler's types (`wrangler types`) and local state.
+// patches the codemods generate, and the Workers' build output, types and local state (cf's
+// .cloudflare/, and the .wrangler/cache its Vite plugin writes).
 const generated = [
   "apps/zami/ios/**",
   "apps/zami/android/**",
   "apps/zami/.expo/**",
   "apps/zami/.build/**",
   "patches/**",
-  "apps/push-gateway/worker-configuration.d.ts",
-  "apps/upstream-sync/worker-configuration.d.ts",
+  "apps/*/.cloudflare/**",
   "apps/*/.wrangler/**",
 ];
 
