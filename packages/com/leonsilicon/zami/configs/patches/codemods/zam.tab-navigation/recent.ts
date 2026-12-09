@@ -163,17 +163,24 @@ export const notificationsChanges: Change[] = [
   ],
   [
     `    function jump(roomId: string, eventId: string) {
-        navigateToRoom(roomId);
-        onJumpTo(roomId, eventId);
+        // Queued like a notification tap: MessageArea runs it once its room
+        // is this one. Calling onJumpTo straight after the room switch ran it
+        // against the room still on screen, so a mention elsewhere never
+        // jumped. A thread reply opens its thread (MessageArea.scrollToMessage).
+        if (eventId) navigateToRoom(roomId, eventId);
+        else {
+            navigateToRoom(roomId);
+            onJumpTo(roomId, eventId);
+        }
         onClose();
     }`,
     `    function jump(item: DisplayItem) {
-        if (recentMessages) {
-            navigateToRoom(item.roomId, item.eventId, item.threadRootId ?? undefined);
-            return;
+        const { roomId, eventId, threadRootId } = item;
+        if (eventId) navigateToRoom(roomId, eventId, threadRootId ?? undefined);
+        else {
+            navigateToRoom(roomId);
+            onJumpTo?.(roomId, eventId);
         }
-        navigateToRoom(item.roomId);
-        onJumpTo?.(item.roomId, item.eventId);
         onClose?.();
     }`,
     "function jump(item: DisplayItem)",

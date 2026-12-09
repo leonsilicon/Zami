@@ -209,6 +209,10 @@ const clientEdits = [
             const saved = savedServerVersions(client);
             const versions = saved ? Promise.resolve(saved) : live;
             await versions.catch(() => {});
+            // The shell was published just now and is drawn in this turn.
+            // The next one is the page's: it draws the shell and takes a
+            // tap before the SDK starts on the saved sync.
+            await turn();
             if (!canStart()) return;
             // Reuse the settled result even on failure, so startClient can
             // continue offline without launching another blocking request.
@@ -228,21 +232,24 @@ const clientEdits = [
         if (!warm) watchKeysVerdict();
     };
 
-    const roomPainted = roomListCache ? afterCachedRoomPaint() : null;
-    if (roomPainted) {
+    if (roomListCache) {
         const cache = roomListCache;
-        void roomPainted.then(() => {
-            if (cache && canStart() && roomListCache === cache)
+        // Let Svelte commit and the WebView paint the cached list before
+        // bulk decryption can take over the event loop.
+        void afterCachedRoomPaint().then(() => {
+            if (canStart() && roomListCache === cache)
                 return decryptCachedEvents(client, cache, preferredRoomId);
         });
     }
 
-    if (warm && roomPainted) {
+    if (warm) {
         watchKeysVerdict();
         onStateChange("RECONNECTING");
-        // Let Svelte commit and the WebView paint the cached list before SDK
-        // sync replay or bulk decryption can take over the event loop.
-        void roomPainted.then(startLiveSync).catch((err) => {
+        // The saved sync is replayed right after the shell is drawn, in
+        // slices that give way to the page (zam.defer-replay-crypto), and
+        // what the server has since (asked for as the page started, by
+        // Zami's shell) follows it without waiting for the network.
+        void startLiveSync().catch((err) => {
             if (!canStart()) return;
             console.warn("[matrix] cached launch could not start sync", err);
             onStateChange("ERROR");
@@ -281,15 +288,30 @@ const clientEdits = [
     const userId = client.getUserId();
     const deviceId = client.getDeviceId();
     if (!userId || !deviceId) return;
+    const accountKey = snapshotKey(userId, deviceId);
+    // Learned media sizes are bound before anything else, so sizes learned
+    // while this loads are kept and then persisted once the record is merged.
+    bindLearnedMediaSizes({
+        id: accountKey,
+        save: (entries) => saveMediaSizes(accountKey, entries),
+    });
     // Independent of the snapshot and of the room list completing: sync
     // finishing first must not leave a big space to be walked from scratch.
     resetHierarchyCache();
-    hierarchyPersistKey = snapshotKey(userId, deviceId);
-    const savedHierarchies = await loadHierarchies(hierarchyPersistKey);
+    hierarchyPersistKey = accountKey;
+    // Sizes and the snapshot load together, and the sizes are merged before
+    // anything below can publish the cached list: the cached timeline's first
+    // paint must already reserve the learned boxes instead of falling back to
+    // 16/9 and then shifting.
+    const [savedHierarchies, savedSizes, snapshot] = await Promise.all([
+        loadHierarchies(hierarchyPersistKey),
+        loadMediaSizes(accountKey),
+        loadSnapshot(accountKey),
+    ]);
+    if (matrixClient === client) hydrateLearnedMediaSizes(savedSizes ?? []);
     if (matrixClient === client && savedHierarchies)
         for (const [spaceId, list] of Object.entries(savedHierarchies))
             if (!hierarchyCache.has(spaceId)) hierarchyCache.set(spaceId, list);
-    const snapshot = await loadSnapshot(snapshotKey(userId, deviceId));
     if (!snapshot || matrixClient !== client || roomListComplete) return;
     const cache = materializeSnapshot(client, snapshot);
     // The cached tail of an encrypted room is ciphertext. Decrypt the room the
@@ -315,22 +337,32 @@ const clientEdits = [
     for (const [spaceId, list] of Object.entries(snapshot.hierarchies ?? {}))
         if (!hierarchyCache.has(spaceId)) hierarchyCache.set(spaceId, list);
     roomListCache = cache;
+    for (const r of snapshot.rooms)
+        if (r.unread !== undefined) savedUnread.set(r.roomId, r.unread);
+    bootUnread.restore(
+        snapshot.rooms
+            .filter((r) => r.unread !== undefined)
+            .map((r) => [
+                r.roomId,
+                { unread: !!r.unread, highlight: r.highlight ?? 0 },
+            ]),
+    );
     void decryptCachedEvents(client, cache, preferredRoomId);
 }
 
 `,
     to: `const pendingRoomLists = new WeakMap<MatrixClient, ReturnType<typeof loadSnapshot>>();
 
-/** How long sync waits for Zami's launch frame to hand over to the app. */
+/** How long decrypting the saved rooms waits for Zami's launch frame to hand over to the app. */
 const LAUNCH_FRAME_WAIT_MS = 1500;
 
 function afterCachedRoomPaint(): Promise<void> {
     return new Promise((resolve) => {
         const started = performance.now();
         const painted = () => {
-            // Replaying the saved sync holds the main thread. Zami's launch
-            // frame (drawn before this code loaded) may have the keyboard:
-            // let it hand what was typed to the app's composer first.
+            // Decrypting keeps the main thread busy. Zami's launch frame
+            // (drawn before this code loaded) may have the keyboard: let it
+            // hand what was typed to the app's composer first.
             const frame = (globalThis as { __zamiLaunch?: unknown }).__zamiLaunch;
             if (frame && performance.now() - started < LAUNCH_FRAME_WAIT_MS)
                 window.setTimeout(painted, 16);
@@ -385,8 +417,13 @@ async function hydrateRoomListCache(client: MatrixClient): Promise<void> {
     const deviceId = client.getDeviceId();
     if (!userId || !deviceId) return;
 
-    resetHierarchyCache();
     const key = snapshotKey(userId, deviceId);
+    bindLearnedMediaSizes({
+        id: key,
+        save: (entries) => saveMediaSizes(key, entries),
+    });
+
+    resetHierarchyCache();
     hierarchyPersistKey = key;
     void loadHierarchies(key).then((saved) => {
         if (matrixClient !== client || !saved) return;
@@ -401,11 +438,26 @@ async function hydrateRoomListCache(client: MatrixClient): Promise<void> {
 
     const savedRooms = pendingRoomLists.get(client);
     pendingRoomLists.delete(client);
-    const snapshot = await (savedRooms ?? loadSnapshot(key));
-    if (!snapshot || matrixClient !== client || roomListComplete) return;
+    const [savedSizes, snapshot] = await Promise.all([
+        loadMediaSizes(key),
+        savedRooms ?? loadSnapshot(key),
+    ]);
+    if (matrixClient !== client) return;
+    hydrateLearnedMediaSizes(savedSizes ?? []);
+    if (!snapshot || roomListComplete) return;
     for (const [spaceId, list] of Object.entries(snapshot.hierarchies ?? {}))
         if (!hierarchyCache.has(spaceId)) hierarchyCache.set(spaceId, list);
     roomListCache = materializeSnapshot(client, snapshot, true);
+    for (const r of snapshot.rooms)
+        if (r.unread !== undefined) savedUnread.set(r.roomId, r.unread);
+    bootUnread.restore(
+        snapshot.rooms
+            .filter((r) => r.unread !== undefined)
+            .map((r) => [
+                r.roomId,
+                { unread: !!r.unread, highlight: r.highlight ?? 0 },
+            ]),
+    );
 }
 
 `,
@@ -436,10 +488,19 @@ const PREFERRED_DECRYPT_WAIT_MS = 500;
     to: `    preferredRoomId?: string | null,
 ): Promise<void> {
     const preferred = preferredRoomId ? cache.rooms.get(preferredRoomId) : undefined;
-    if (preferred) await decryptRoomEvents(client, preferred);
+    // While the saved sync replays, the SDK is about to have these rooms:
+    // decrypting their stand-ins now would be done twice, and in its way.
+    await savedSyncReplayed();
+    // A room the SDK has by now is shown from there, not from its saved
+    // stand-in: the SDK decrypts its own.
+    const shown = (room: Room): boolean => !client.getRoom(room.roomId);
+    if (preferred && shown(preferred)) {
+        restoreCachedTimeline(preferred);
+        await decryptRoomEvents(client, preferred);
+    }
     for (const room of cache.rooms.values()) {
         if (roomListCache !== cache || matrixClient !== client || backgroundReleased) return;
-        if (room !== preferred) await decryptRoomEvents(client, room);
+        if (room !== preferred && shown(room)) await decryptRoomEvents(client, room);
     }`,
     marker: "    const preferred = preferredRoomId ? cache.rooms.get(preferredRoomId) : undefined;",
   },
@@ -474,12 +535,11 @@ import { latestMessage } from "$lib/utils/roomPreview";`,
   {
     kinds: ["program"],
     contains: "function loadSnapshot(",
-    from: "return snap && snap.v === SNAPSHOT_VERSION ? snap : null;",
-    to: `return snap?.v === SNAPSHOT_VERSION &&
-            Array.isArray(snap.rooms) && Array.isArray(snap.accountData)
-            ? snap
-            : null;`,
-    marker: "Array.isArray(snap.rooms) && Array.isArray(snap.accountData)",
+    from: "if (!snap || snap.v !== SNAPSHOT_VERSION) return null;",
+    to: `if (snap?.v !== SNAPSHOT_VERSION ||
+            !Array.isArray(snap.rooms) || !Array.isArray(snap.accountData))
+            return null;`,
+    marker: "!Array.isArray(snap.rooms) || !Array.isArray(snap.accountData)",
   },
   {
     kinds: ["program"],
@@ -522,8 +582,9 @@ export function restoreCachedTimeline(room: Room): void {
     if (!older) return;
     deferredTimelines.delete(room);
     const timeline = room.getLiveTimeline();
+    const set = room.getUnfilteredTimelineSet();
     for (let i = older.length - 1; i >= 0; i--) {
-        timeline.addEvent(new MatrixEvent(older[i]), {
+        set.addEventToTimeline(new MatrixEvent(older[i]), timeline, {
             toStartOfTimeline: true,
             addToState: false,
         });
@@ -542,23 +603,14 @@ export function materializeSnapshot(
   {
     kinds: ["program"],
     contains: "function materializeSnapshot(",
-    from: `                for (const raw of cached.timeline) {
-                    timeline.addEvent(toEvent(raw), {
-                        toStartOfTimeline: false,
-                        addToState: false,
-                    });
-                }`,
-    to: `                const events = cached.timeline;
-                // A reaction or edit can follow the newest displayable message.
-                const preview = deferTimelines ? events.findLastIndex(hasCachedPreview) : 0;
-                const first = preview < 0 ? events.length - 1 : preview;
-                if (first > 0) deferredTimelines.set(room, events.slice(0, first));
-                for (let i = first; i < events.length; i++) {
-                    timeline.addEvent(toEvent(events[i]), {
-                        toStartOfTimeline: false,
-                        addToState: false,
-                    });
-                }`,
+    from: `                for (const raw of replay) {
+                    set.addEventToTimeline(toEvent(raw), timeline, {`,
+    to: `                // A reaction or edit can follow the newest displayable message.
+                const preview = deferTimelines ? replay.findLastIndex(hasCachedPreview) : 0;
+                const first = preview < 0 ? replay.length - 1 : preview;
+                if (first > 0) deferredTimelines.set(room, replay.slice(0, first));
+                for (let i = first; i < replay.length; i++) {
+                    set.addEventToTimeline(toEvent(replay[i]), timeline, {`,
     marker: "const preview = deferTimelines",
   },
 ];

@@ -12,9 +12,11 @@ The app signs in as upstream Zam does (Zam's `client_uri` and its
 
 ```sh
 cd apps/site
-vpx wrangler deploy
+vpx cf deploy
 ```
 
-`wrangler.jsonc` puts the Worker on the custom domain `zami.leonsilicon.com`; Cloudflare
-creates its DNS record and certificate on the first deploy. It needs a Wrangler login
-(`vpx wrangler login`) on the account that holds the `leonsilicon.com` zone.
+`cf` builds the site with Vite+ and the Cloudflare Vite plugin, whose build copies
+`public/` as is, and deploys it as an assets-only Worker. `vpx cf dev` serves it locally.
+`cloudflare.config.ts` puts the Worker on the custom domain `zami.leonsilicon.com`;
+Cloudflare creates its DNS record and certificate on the first deploy. It needs a `cf`
+login (`vpx cf auth login`) on the account that holds the `leonsilicon.com` zone.

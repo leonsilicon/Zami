@@ -1,7 +1,7 @@
 Pod::Spec.new do |s|
   s.name           = 'ZamiShell'
   s.version        = '0.0.0'
-  s.summary        = "Serves Zam's web app from the Zami app's bundle to its WebView."
+  s.summary        = "Serves Zam's web app from the Zami app's bundle to its WebView, and shows a launch its last screen."
   s.author         = 'Leon Si'
   s.homepage       = 'https://github.com/leonsilicon/Zami'
   s.license        = 'GPL-3.0-or-later'
@@ -9,6 +9,6 @@ Pod::Spec.new do |s|
   s.source         = { git: '' }
   s.static_framework = true
   s.dependency 'ExpoModulesCore'
-  s.frameworks     = 'WebKit', 'UniformTypeIdentifiers'
+  s.frameworks     = 'WebKit', 'UniformTypeIdentifiers', 'UIKit'
   s.source_files = '**/*.swift'
 end

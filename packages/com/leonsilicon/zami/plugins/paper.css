@@ -155,15 +155,14 @@
 }
 
 :root[data-zami-paper] .zami-login {
-  display: flex;
-  align-items: stretch;
-  padding: clamp(1rem, 5vw, 3rem);
   background: var(--zami-header);
 }
 
 :root[data-zami-paper] .zami-login > div {
-  margin: auto;
-  width: 100%;
+  padding: clamp(1rem, 5vw, 3rem);
+}
+
+:root[data-zami-paper] .zami-login > div > div {
   max-width: 26rem;
 }
 

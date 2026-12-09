@@ -1,7 +1,7 @@
 # Zami's staging build, as Haniverse's "Create Staging Build": it overwrites `staging` with
 # the latest `trunk`, uploads the app "(S) Zami" to TestFlight from it, and (except for
 # the nightly run) opens or updates the `staging` → `production` pull request. Merging
-# that pull request ships the same commit as the app "Zami" (zami-production.yml).
+# that pull request uploads the same commit to App Store Connect for "Zami".
 #
 # The nightly run only builds when `trunk` has moved since the last staging build.
 name: Zami staging build
@@ -61,7 +61,7 @@ jobs:
     name: iOS staging
     needs: prepare-staging
     if: needs.prepare-staging.outputs.build == 'true'
-    uses: ./.github/workflows/zami-testflight.yml
+    uses: ./.github/workflows/zami-ios-build.yml
     with:
       variant: staging
       ref: ${{ needs.prepare-staging.outputs.sha }}
@@ -92,7 +92,7 @@ jobs:
           commits=$([ "$ahead" = 1 ] && echo "1 commit" || echo "$ahead commits")
           body="Staging build of \`$SHA\` ($commits ahead of production) is on TestFlight as **(S) Zami**: $RUN_URL
 
-          Merging ships this commit as the app **Zami** (zami-production.yml)."
+          Merging uploads this commit to App Store Connect for **Zami** (zami-production.yml)."
           pr=$(gh pr list -R "$GITHUB_REPOSITORY" --base production --head staging --state open --json number --jq '.[0].number // empty')
           if [ -n "$pr" ]; then
             gh pr edit "$pr" -R "$GITHUB_REPOSITORY" --body "$body"

@@ -5,7 +5,7 @@ export {
   ascToken,
   buildNumber,
   exportOptions,
-  runTestflight,
+  runIosRelease,
   signReleaseManually,
   variantFromArgs,
   VARIANTS,

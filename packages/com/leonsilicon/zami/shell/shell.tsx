@@ -22,7 +22,9 @@ import { bootstrapScript } from "#bootstrap";
 import { Bridge, resultScript } from "#bridge";
 import { createBrowserPlugin } from "#browser-plugin";
 import { createShellDebug, receiveDebug } from "#debug";
-import { readLaunchPage, saveLaunchPage } from "#launch-store";
+import { hasLaunchFrame } from "#launch-frame";
+import { hideLaunchSnapshot, saveLaunchSnapshot } from "#launch-snapshot";
+import { readLaunchPage, readTheme, saveLaunchPage, saveTheme } from "#launch-store";
 import { ZamiShellNative } from "#native";
 import { createPreferencesPlugin } from "#preferences-plugin";
 import { parsePageMessage, type BottomInsetMessage } from "#protocol";
@@ -30,8 +32,21 @@ import { createPushNotificationsPlugin } from "#push-notifications-plugin";
 import { createUnifiedPushPlugin } from "#unified-push-plugin";
 import { createZamiPlugin } from "#zami-plugin";
 
-/** Zami Paper’s initial color, until the page reports the saved appearance. */
+/** Zami Paper’s initial color, until a page has reported the saved appearance. */
 const DEFAULT_THEME = "#ffffff";
+
+/** What a page that doesn't say what the app shows is taken to show: nothing to picture. */
+const NO_VIEW = {
+  key: "",
+  whole: false,
+  shown: false,
+  look: "",
+  chromeTop: null,
+  background: "",
+};
+
+/** The web view is shown this long after the shell starts, whatever its page has said. */
+const COVER_TIMEOUT_MS = 6000;
 
 /**
  * No links made of phone numbers and addresses (Zam makes its own). An array, as Android
@@ -104,13 +119,14 @@ export function ZamiShell() {
   const webView = useRef<WebView<object>>(null);
   const insets = useSafeAreaInsets();
   const keyboardHeight = useKeyboardHeight();
-  const [theme, setTheme] = useState(DEFAULT_THEME);
+  // (The colour the last run's page had: this launch's hasn't loaded yet.)
+  const [theme, setTheme] = useState(() => readTheme() ?? DEFAULT_THEME);
   const [bottomInsetSurfaces, setBottomInsetSurfaces] = useState<BottomInsetMessage[]>([]);
   const [loaded, setLoaded] = useState(false);
   const canGoBack = useRef(false);
   const source = useMemo(webAppSource, []);
 
-  const { bridge, script, config } = useMemo(() => {
+  const { bridge, script, config, framed } = useMemo(() => {
     const app = createAppPlugin({ canGoBack: () => canGoBack.current });
     const bridge = new Bridge(
       [
@@ -131,13 +147,30 @@ export function ZamiShell() {
       headers: bridge.headers,
     };
     // With the app as it last looked, which the page draws before its own code has loaded.
-    const script = bootstrapScript({ ...config, launchPage: readLaunchPage() });
+    const launchPage = readLaunchPage();
+    const script = bootstrapScript({ ...config, launchPage });
     // Served to the bundled web app's pages before anything else they run.
     ZamiShellNative.setStartScript(script);
-    return { bridge, script, config };
+    return { bridge, script, config, framed: hasLaunchFrame(launchPage) };
   }, []);
+  // What the web view is covered until: its page says what its launch shows (a frame, once
+  // that has painted, or none), and a page that draws no frame has loaded. A page with no
+  // launch frame script says nothing.
+  const awaitsFrame = useRef(framed);
+  const pageLoaded = useRef(false);
 
   useEffect(() => bridge.start(), [bridge]);
+
+  // The web view has painted: it shows what this launch's picture of the window did.
+  useEffect(() => {
+    if (loaded) {
+      hideLaunchSnapshot();
+      return;
+    }
+    // (A page that never says: show what did load.)
+    const timer = setTimeout(() => setLoaded(true), COVER_TIMEOUT_MS);
+    return () => clearTimeout(timer);
+  }, [loaded]);
 
   const debug = useMemo(
     () =>
@@ -151,19 +184,29 @@ export function ZamiShell() {
 
   const origin = source === null ? null : originOf(source.url);
 
+  const launchWindow = { top: insets.top, theme, keyboard: keyboardHeight > 0 };
+
   function onMessage(event: WebViewMessageEvent): void {
     const message = parsePageMessage(event.nativeEvent.data);
     if (message === null) return;
     if (message.type === "capacitor") void bridge.call(message);
-    else if (message.event === "theme") setTheme(message.color);
-    else if (message.event === "launchPage") {
+    else if (message.event === "theme") {
+      if (message.color !== theme) saveTheme(message.color);
+      setTheme(message.color);
+    } else if (message.event === "launchPage") {
       saveLaunchPage(message.page);
       // A page that loads again in this run (a reload, a new web process) opens on it too.
       ZamiShellNative.setStartScript(bootstrapScript({ ...config, launchPage: message.page }));
-    }
+      // The window shows what the page saved: the next launch's first frame is a picture of it.
+      const view = message.view ?? NO_VIEW;
+      saveLaunchSnapshot(message.page === null ? null : view, launchWindow);
+    } else if (message.event === "launchView") saveLaunchSnapshot(message.view, launchWindow);
     // The launch frame is on screen: show it, without waiting for the page to finish loading.
     else if (message.event === "launchDrawn") setLoaded(true);
-    else if (message.event === "bottomInset") {
+    else if (message.event === "launchUndrawn") {
+      awaitsFrame.current = false;
+      if (pageLoaded.current) setLoaded(true);
+    } else if (message.event === "bottomInset") {
       const visible =
         message.width > 0 && message.opacity > 0 && processColor(message.color) != null;
       setBottomInsetSurfaces((surfaces) => {
@@ -226,7 +269,11 @@ export function ZamiShell() {
               setBottomInsetSurfaces([]);
             }
           }}
-          onLoadEnd={() => setLoaded(true)}
+          onLoadEnd={() => {
+            pageLoaded.current = true;
+            // (A load can end before the launch frame has painted.)
+            if (!awaitsFrame.current) setLoaded(true);
+          }}
           onError={(event) => {
             console.warn(
               "[zami-shell] the web app didn't load",

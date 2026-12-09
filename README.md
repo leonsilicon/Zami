@@ -79,11 +79,32 @@ Each is a codemod in `configs/patches/codemods/` (its README says why), or Zami'
 - **Push** through Zami's gateway on iOS and Android (`zam.push-on-every-native-platform`,
   `zam.zami-pusher`): the app's own id, "Zami" on "iOS (…)" or "Android (…)", and the alert
   the OS shows.
-- **Starting at once**: a launch paints the app as it last looked, with a composer that
-  takes typing, before the web app has loaded (the shell's launch frame). The app then shows
+- **Starting at once**: a launch's first frame is a picture of the app as it last looked
+  (the shell's launch snapshot), which is there before React Native has started. The web
+  view then paints the same screen from a copy of its DOM, with a composer that takes typing
+  and a tab bar that takes a tap, before the web app has loaded (the shell's launch frame).
+  Every launch of a signed-in account gets at least the tab bar this way. The app then shows
   the rooms saved on the device while Matrix reconnects (`zam.warm-room-startup`), and a
   message sent before sync has delivered its room waits in the outbox, which survives a
   restart (`zam.send-before-sync`). The web app's startup code is a few chunks, not hundreds.
+- **Connecting at once**: the launch's first requests to the homeserver go out as the page
+  starts, before the web app has loaded, and their answers are handed to the SDK as it asks
+  (the shell's launch requests, `zam.connect-at-launch`). The sync saved on the device
+  replays without running the app's handlers for every event in it
+  (`zam.quiet-sync-replay`), and without waiting for the crypto store for each encrypted
+  room or decrypting every saved message (`zam.defer-replay-crypto`). It also survives a
+  launch (`zam.keep-sync-cache`): upstream, every other launch lost it and started from a
+  full sync.
+- **Answering at once**: what a launch has to do after the app is on screen gives way to
+  what the app is asked to do (`turns.ts` in the plugins package). The saved sync is
+  replayed a few rooms at a time, the open room first, one slice in each frame the page
+  draws; so is a sync that brings many rooms after a while away. The saved rooms' unread
+  messages are decrypted a few in each frame; and the launch page and the SDK's store are
+  saved when the page isn't being used (`zam.defer-replay-crypto`, `zam.connect-at-launch`,
+  `zam.quiet-sync-replay`). All of it waits while the page is touched, typed in or
+  scrolled. Before, the page's one thread was held from the moment the app was drawn
+  until every saved room was in, and then by the decryption of their messages, back to
+  back: the app was on screen and took no tap.
 - **No Zam updates** (`zam.no-zam-updates`): Zam's Android updater would offer Zam's own
   APKs and web bundles; Zami's builds come from the App Store and TestFlight.
 - **react-native-webview** (`react-native-webview`, a bun patch): hooks the shell needs to
@@ -139,9 +160,10 @@ vpx _patches check && vpx _web build
 Capture App Store images with `vpx _create-screenshots`. The command runs scripted scenes
 in a simulator with sample Matrix data. See the [screenshot setup](packages/com/leonsilicon/zami/dev/README.md#app-store-screenshots).
 
-`vpx _testflight` builds the app for the App Store and uploads it to TestFlight (see
-`packages/com/leonsilicon/zami/dev`); the workflows build `trunk` nightly as "(S) Zami"
-(staging) and `production` as "Zami".
+`vpx _testflight` uploads "(S) Zami" to TestFlight. The staging workflow builds
+`trunk` nightly when it changes. The production workflow builds "Zami" from
+`production` and uploads it to App Store Connect for manual App Store submission.
+See the [iOS release commands](packages/com/leonsilicon/zami/dev/README.md#ios-releases).
 
 Set the release version in `apps/zami/app.json` and `apps/zami/package.json` to
 `1.YYYYMMDD.PATCH` using the UTC release date. Start at patch `0` and increment it
