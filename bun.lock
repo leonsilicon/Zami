@@ -90,6 +90,7 @@
       },
       "dependencies": {
         "@-/com.github.az4521.zam": "workspace:*",
+        "@-/com.leonsilicon.zami.configs.patches.codemods": "workspace:*",
         "@-/com.leonsilicon.zami.paths": "workspace:*",
         "codemod": "catalog:",
       },
@@ -104,6 +105,7 @@
       "version": "0.0.0",
       "devDependencies": {
         "@codemod.com/jssg-types": "catalog:",
+        "vite-plus": "catalog:",
       },
     },
     "packages/com/leonsilicon/zami/configs/patches/codemods/react-native-webview": {

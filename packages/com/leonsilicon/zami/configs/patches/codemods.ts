@@ -13,6 +13,7 @@ import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
+import { REFLOWED_PREFIX } from "@-/com.leonsilicon.zami.configs.patches.codemods";
 import { parsePatchConfig, type PatchBundle, type PatchConfig } from "#patch-config";
 
 export const CODEMODS_DIR = join(import.meta.dirname, "codemods");
@@ -71,8 +72,11 @@ function codemodCli(): string {
   return join(dirname(require.resolve("codemod/package.json")), "codemod");
 }
 
-/** Runs one codemod on one file, in place. */
-export function runCodemod(codemod: Codemod, file: string, language: string): void {
+/**
+ * Runs one codemod on one file, in place. Returns the anchors it matched only with
+ * whitespace ignored (upstream reindented or rewrapped them), to be refreshed.
+ */
+export function runCodemod(codemod: Codemod, file: string, language: string): string[] {
   const result = spawnSync(
     process.execPath,
     [
@@ -95,18 +99,23 @@ export function runCodemod(codemod: Codemod, file: string, language: string): vo
     const output = `${result.stdout}\n${result.stderr}`.trim().split("\n").slice(-30).join("\n");
     throw new Error(`codemod ${codemod.name} failed on ${file}:\n${output}`);
   }
+  return result.stdout
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line.startsWith(REFLOWED_PREFIX))
+    .map((line) => line.slice(REFLOWED_PREFIX.length));
 }
 
 /**
  * Applies `codemod` to its bundles under `root` (a copy of its target), and fails when a
  * bundle is missing or comes out unchanged: upstream moved the file, or the codemod's
- * anchors no longer match it.
+ * anchors no longer match it. Returns the anchors that matched only with whitespace ignored.
  */
-export function applyCodemod(codemod: Codemod, root: string): void {
-  for (const bundle of codemod.config.bundles) applyToBundle(codemod, root, bundle);
+export function applyCodemod(codemod: Codemod, root: string): string[] {
+  return codemod.config.bundles.flatMap((bundle) => applyToBundle(codemod, root, bundle));
 }
 
-function applyToBundle(codemod: Codemod, root: string, bundle: PatchBundle): void {
+function applyToBundle(codemod: Codemod, root: string, bundle: PatchBundle): string[] {
   const file = join(root, bundle.path);
   if (!existsSync(file)) {
     throw new Error(
@@ -116,13 +125,14 @@ function applyToBundle(codemod: Codemod, root: string, bundle: PatchBundle): voi
     );
   }
   const before = readFileSync(file);
-  runCodemod(codemod, file, bundle.language);
+  const reflowed = runCodemod(codemod, file, bundle.language);
   if (readFileSync(file).equals(before)) {
     throw new Error(
       `codemod ${codemod.name} changed nothing in ${bundle.path}: what it looks for has changed ` +
         `upstream. Re-read the file and update codemods/${codemod.name}/codemod.ts.`,
     );
   }
+  return reflowed.map((anchor) => `${bundle.path}: ${anchor}`);
 }
 
 /** Applies every codemod for `source` to the copy of that tree at `root`. */

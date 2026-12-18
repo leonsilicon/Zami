@@ -15,6 +15,7 @@
   },
   "dependencies": {
     "@-/com.github.az4521.zam": "workspace:*",
+    "@-/com.leonsilicon.zami.configs.patches.codemods": "workspace:*",
     "@-/com.leonsilicon.zami.paths": "workspace:*",
     "codemod": "catalog:"
   },

@@ -26,6 +26,7 @@ function check(): number {
   let failures = 0;
   for (const codemod of discoverCodemods()) {
     const target = codemod.config.target;
+    let reflowed: string[] = [];
     try {
       if (target.kind === "source") {
         // Copy only the files it changes, using the pin for Zam.
@@ -37,7 +38,7 @@ function check(): number {
             if (target.source === ZAM_PATH) writeFileSync(file, readZamFile(root, bundle.path));
             else cpSync(join(root, target.source, bundle.path), file);
           }
-          applyCodemod(codemod, copy);
+          reflowed = applyCodemod(codemod, copy);
         } finally {
           rmSync(copy, { recursive: true, force: true });
         }
@@ -46,6 +47,8 @@ function check(): number {
         if (problems.length > 0) throw new Error(problems.join("\n"));
       }
       console.log(`ok    ${codemod.name}`);
+      // Upstream reindented or rewrapped these: still applied, but refresh the anchors.
+      for (const anchor of reflowed) console.log(`      reflowed anchor: ${anchor}`);
     } catch (error) {
       failures++;
       console.log(`FAIL  ${codemod.name}\n${(error as Error).message.replace(/^/gm, "      ")}`);

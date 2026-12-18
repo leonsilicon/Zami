@@ -1,20 +1,25 @@
 // Exact edits inside syntax nodes that jssg selects, as Haniverse's codemods make them:
 // parsing picks the node (the tightest of the given kinds that contains an anchor), and the
 // edit replaces exact text within it (or within the new text of an enclosing node an earlier
-// edit changed). An edit whose marker is already in the file is skipped,
-// so a codemod can run again on a file it changed (`bun patch` hands back the patched
-// package); an anchor that isn't found, or is found twice, throws, so upstream drift fails
-// loudly instead of leaving the file unpatched.
+// edit changed). An edit whose marker is already in the file is skipped, so a codemod can run
+// again on a file it changed (`bun patch` hands back the patched package); an anchor that
+// isn't found, or is found twice, throws, so upstream drift fails loudly instead of leaving
+// the file unpatched.
+//
+// An anchor that upstream only reindented or rewrapped still matches, ignoring whitespace
+// (anchor.ts), and the edit prints a line `_patches check` reports, so the anchor gets
+// refreshed; a change to the code itself still throws.
 //
 // No runtime imports from npm: this runs inside `codemod jssg run`'s sandbox.
 import type { Edit, SgNode, SgRoot } from "@codemod.com/jssg-types/main";
+import { containsAnchor, findAnchor, REFLOWED_PREFIX, reflowedReplacement } from "#anchor";
 
 export interface NodeEdit {
   /** Tree-sitter node kinds to look in (in the language patch.json gives). */
   kinds: readonly string[];
   /** Text the node contains, before the edit and after it. */
   contains: string;
-  /** The exact text within the node to replace: found once. */
+  /** The text within the node to replace: found once (ignoring whitespace if not exactly). */
   from: string;
   to: string;
   /** Text only the edited file has. */
@@ -27,10 +32,10 @@ function tightestNode(root: SgRoot, edit: NodeEdit): SgNode {
   const candidates = [
     ...(edit.kinds.includes(String(top.kind())) ? [top] : []),
     ...edit.kinds.flatMap((kind) => top.findAll({ rule: { kind } })),
-  ]
-    .filter((node) => node.text().includes(edit.contains))
-    .sort((a, b) => a.text().length - b.text().length);
-  const node = candidates[0];
+  ].sort((a, b) => a.text().length - b.text().length);
+  const node =
+    candidates.find((candidate) => candidate.text().includes(edit.contains)) ??
+    candidates.find((candidate) => containsAnchor(candidate.text(), edit.contains));
   if (node === undefined) {
     throw new Error(
       `${root.filename()}: no ${edit.kinds.join("/")} contains ${JSON.stringify(edit.contains.slice(0, 120))}`,
@@ -61,18 +66,23 @@ export function editNodes(root: SgRoot, edits: readonly NodeEdit[]): string | nu
     }
     const target = known ?? node;
     const text = pending.get(target) ?? target.text();
-    const first = text.indexOf(edit.from);
-    if (first === -1) {
+    const matches = findAnchor(text, edit.from);
+    const match = matches[0];
+    if (match === undefined) {
       throw new Error(
         `${root.filename()}: anchor drifted: ${JSON.stringify(edit.from.slice(0, 160))}`,
       );
     }
-    if (text.indexOf(edit.from, first + edit.from.length) !== -1) {
+    if (matches.length > 1) {
       throw new Error(
         `${root.filename()}: anchor is ambiguous: ${JSON.stringify(edit.from.slice(0, 160))}`,
       );
     }
-    pending.set(target, text.slice(0, first) + edit.to + text.slice(first + edit.from.length));
+    if (!match.exact) {
+      console.warn(`${REFLOWED_PREFIX}${JSON.stringify(edit.from.slice(0, 80))}`);
+    }
+    const to = match.exact ? edit.to : reflowedReplacement(edit.from, edit.to);
+    pending.set(target, text.slice(0, match.start) + to + text.slice(match.end));
   }
   if (pending.size === 0) return null;
   const replacements: Edit[] = [...pending].map(([node, text]) => node.replace(text));
