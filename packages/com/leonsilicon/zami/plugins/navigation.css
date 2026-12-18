@@ -161,6 +161,12 @@
   bottom: 8px;
 }
 
+/* Mention counts: the row's top end, clear of the voice badge below them. */
+.zami-server-list .-end-1.-top-1 {
+  inset-inline-end: 12px;
+  top: 8px;
+}
+
 .zami-server-name {
   min-width: 0;
   padding-inline-end: 22px;

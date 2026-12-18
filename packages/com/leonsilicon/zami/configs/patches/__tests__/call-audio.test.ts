@@ -52,11 +52,18 @@ function soundEngine() {
     }
 
     createGain() {
-      return { context: this, gain: param(), connect() {} };
+      return { context: this, gain: param(), connect() {}, disconnect() {} };
     }
 
     createOscillator() {
-      const tone = { frequency: param(), connect() {}, start() {}, stop() {}, onended: undefined };
+      const tone = {
+        frequency: param(),
+        connect() {},
+        disconnect() {},
+        start() {},
+        stop() {},
+        onended: undefined,
+      };
       this.tones.push(tone);
       return tone;
     }

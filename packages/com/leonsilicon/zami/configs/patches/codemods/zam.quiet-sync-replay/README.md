@@ -9,12 +9,12 @@ on screen until it ended.
 
 - Until the first sync is in (`initialSyncComplete`, which Zam already keeps to hold back
   notifications for this backlog), `onTimelineEvent` and `onAnyReceiptEvent` don't call
-  their subscribers. The receipt subscribers are called once when it's in; the room lists
+  their subscribers. The receipt subscribers are called once when it's in, with no
+  receipt, which Zam's subscriber takes as "check every room"; the room lists
   and the open room are rebuilt then anyway. `onDecryptedTimelineEvent` doesn't follow the
   saved sync's encrypted messages either: they're never announced, so its subscribers had
   nothing to do when each one decrypted.
-- `bumpUnreadTick` bumps once for a burst of calls rather than once per event, so a large
-  catch-up (or a room's worth of messages decrypting) doesn't re-derive the list per event.
-- `onAnyReceiptEvent` calls its subscribers once for the receipts of one turn of the event
-  loop, not once for each: a sync brings a receipt with every message (the SDK takes its
-  sender to have read it), and the app's subscriber looks through every room each time.
+- `bumpUnreadTick` bumps once for a burst of calls (50 ms) rather than once per event, so a
+  large catch-up (or a room's worth of messages decrypting) doesn't re-derive the list per
+  event. Upstream gathers only the calls of one task (a microtask), and decryptions land
+  across many.

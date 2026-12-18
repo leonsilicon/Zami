@@ -207,7 +207,13 @@ export default function codemod(root: SgRoot): string | null {
 
   if (file.endsWith("/settingsSearch.ts")) {
     const text = root.root().text();
-    const hiddenKeys = ["linkPreviews", "linkPreviewMedia"];
+    const hiddenKeys = [
+      "linkPreviews",
+      "linkPreviewMedia",
+      "gifDefaultTab",
+      "pluginRepositories",
+      "syncPlugins",
+    ];
     return edits([
       [
         'import { t } from "$lib/i18n";',
@@ -220,7 +226,8 @@ export default function codemod(root: SgRoot): string | null {
         if (start < 0 || end <= start) throw new Error(`Search entry moved: ${key}`);
         const from = text.slice(start, end);
         const marker = `    ...(appStoreBuild ? [] : [/* ${key} */`;
-        return [from, `${marker}\n${from}    ]),\n`, marker];
+        // \`satisfies\` keeps the entries' literal tab types, which the conditional loses.
+        return [from, `${marker}\n${from}    ] satisfies SettingsSearchEntry[]),\n`, marker];
       }),
     ]);
   }
@@ -313,8 +320,8 @@ export default function codemod(root: SgRoot): string | null {
         "const matchesFilter = $derived",
       ],
       [
-        "                {#if isCallEvent}\n                    {#if callSummary}",
-        '                {#if matchesFilter}\n                    <p class="text-sm italic text-zam-textMuted">{t("zami.messageFiltered")}</p>\n                {:else if isCallEvent}\n                    {#if callSummary}',
+        "                    {#if isCallEvent}\n                        {#if callSummary}",
+        '                    {#if matchesFilter}\n                        <p class="text-sm italic text-zam-textMuted">{t("zami.messageFiltered")}</p>\n                    {:else if isCallEvent}\n                        {#if callSummary}',
         't("zami.messageFiltered")',
       ],
       [
@@ -333,6 +340,11 @@ export default function codemod(root: SgRoot): string | null {
         "gameInvite && !appStoreBuild",
       ],
       [
+        '    const widgetLaunch = $derived(\n        eventType === "m.room.message" &&',
+        '    const widgetLaunch = $derived(\n        !appStoreBuild &&\n        eventType === "m.room.message" &&',
+        "const widgetLaunch = $derived(\n        !appStoreBuild &&",
+      ],
+      [
         "{#if isSwf && (file || fileUrl)}",
         "{#if !appStoreBuild && isSwf && (file || fileUrl)}",
         "!appStoreBuild && isSwf",
@@ -346,17 +358,21 @@ export default function codemod(root: SgRoot): string | null {
   }
 
   if (file.endsWith("/MessageInput.svelte")) {
-    const gameInvite = `                                onInviteToGame={() =>
-                                    openGameInviteDialog(roomId)}
+    const gameInvite = `                                onInviteToGame={roomId
+                                    ? () => openGameInviteDialog(roomId)
+                                    : undefined}
                                 onInsertTimestamp={openTimestampPicker}
                                 onScheduleMessage={scheduleAvailable
                                     ? openSchedulePicker
                                     : undefined}
+                                onAddWidget={canAddWidget
+                                    ? () => openAddWidgetDialog(roomId)
+                                    : undefined}
                             />
                         </div>`;
     const gated = gameInvite.replace(
-      "() =>\n                                    openGameInviteDialog(roomId)",
-      "inviteToGame ? () => inviteToGame(roomId) : undefined",
+      "{roomId\n                                    ? () => openGameInviteDialog(roomId)",
+      "{roomId && inviteToGame\n                                    ? () => inviteToGame(roomId)",
     );
     return edits([
       [
@@ -370,6 +386,11 @@ export default function codemod(root: SgRoot): string | null {
         const suffix = `\n                    ${branch}`;
         return [gameInvite + suffix, gated + suffix, gated + suffix];
       }),
+      [
+        "        return roomId ? canManageWidgets(roomId) : false;",
+        "        return roomId && !appStoreBuild ? canManageWidgets(roomId) : false;",
+        "return roomId && !appStoreBuild ? canManageWidgets",
+      ],
     ]);
   }
 

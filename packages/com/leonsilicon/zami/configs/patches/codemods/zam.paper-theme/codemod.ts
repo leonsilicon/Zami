@@ -42,12 +42,15 @@ export default function codemod(root: SgRoot): string | null {
   }
 
   if (file.endsWith("/settings.svelte.ts")) {
-    return edits([
-      [
-        '(legacyTheme ? migrateThemeToPresetName(legacyTheme) : "");',
-        '(legacyTheme ? migrateThemeToPresetName(legacyTheme) : migrateThemeToPresetName("light"));',
-        'migrateThemeToPresetName("light"));',
-      ],
+    // An account with no theme of its own starts on the light preset (Paper's light).
+    return editNodes(root, [
+      {
+        kinds: ["function_declaration"],
+        contains: "function readActivePreset(",
+        from: '    return "";\n}',
+        to: '    return migrateThemeToPresetName("light");\n}',
+        marker: 'return migrateThemeToPresetName("light");',
+      },
     ]);
   }
 
@@ -106,9 +109,9 @@ export default function codemod(root: SgRoot): string | null {
         `style={isActive\n                    ? "${themedSelection}`,
       ],
       [
-        `style={isActive\n                                    ? "${selection}`,
-        `style={isActive\n                                    ? "${themedSelection}`,
-        `style={isActive\n                                    ? "${themedSelection}`,
+        `style={isActive\n                            ? "${selection}`,
+        `style={isActive\n                            ? "${themedSelection}`,
+        `style={isActive\n                            ? "${themedSelection}`,
       ],
     ]);
   }
@@ -116,8 +119,8 @@ export default function codemod(root: SgRoot): string | null {
   if (file.endsWith("/ThemeColorEditor.svelte")) {
     return edits([
       [
-        '    import { onDestroy } from "svelte";',
-        `    import { onDestroy } from "svelte";\n    import { paperThemeStyles } from "${web}";`,
+        '    import { onDestroy, untrack } from "svelte";',
+        `    import { onDestroy, untrack } from "svelte";\n    import { paperThemeStyles } from "${web}";`,
         "import { paperThemeStyles }",
       ],
       [
@@ -222,11 +225,12 @@ export default function codemod(root: SgRoot): string | null {
       ],
       [
         `                <div class="text-center mb-8">
-                    <div
-                        class="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-zam-accent mb-4"
-                    >
-                        <span class="text-3xl font-bold text-white">#</span>
-                    </div>`,
+                    <img
+                        src="/favicon.svg"
+                        alt=""
+                        aria-hidden="true"
+                        class="inline-block w-16 h-16 mb-4"
+                    />`,
         `                <div class="zami-login-heading text-center mb-8">
                     <div class="zami-wordmark">
                         <span class="zami-wordmark-mark" aria-hidden="true"></span>

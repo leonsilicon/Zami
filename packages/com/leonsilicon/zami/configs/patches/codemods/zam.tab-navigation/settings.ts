@@ -89,9 +89,9 @@ export const profileChanges: Change[] = [
     "profileOnly?: boolean",
   ],
   [
-    "    if (oauthSession) {\n        const client = getClient();",
-    "    if (oauthSession && !untrack(() => profileOnly)) {\n        const client = getClient();",
-    "if (oauthSession && !untrack(() => profileOnly)) {\n        const client",
+    "    void loadQrCapabilities();",
+    "    if (!untrack(() => profileOnly)) void loadQrCapabilities();",
+    "if (!untrack(() => profileOnly)) void loadQrCapabilities();",
   ],
   [
     "        if (oauthSession) {\n            void getAccountManagementUrl()",
@@ -130,9 +130,9 @@ export const profileChanges: Change[] = [
     "savedDisplayName = name;",
   ],
   [
-    "{#if canLinkDevice}",
-    "{#if !profileOnly && canLinkDevice}",
-    "{#if !profileOnly && canLinkDevice}",
+    "{#if canLinkDevice || canShowQr}",
+    "{#if !profileOnly && (canLinkDevice || canShowQr)}",
+    "{#if !profileOnly && (canLinkDevice || canShowQr)}",
   ],
   [
     `    <section>
@@ -160,9 +160,9 @@ export const profileChanges: Change[] = [
     'aria-label={t("accountSettings.yourDisplayName")}',
   ],
   [
-    "    <ProfileFieldsEditor {capabilities} {displayName} />\n\n    <section",
-    "    <ProfileFieldsEditor {capabilities} {displayName} />\n\n    {#if !profileOnly}\n    <section",
-    "<ProfileFieldsEditor {capabilities} {displayName} />\n\n    {#if !profileOnly}",
+    "        avatarSrc={avatarUrl ?? null}\n    />\n\n    <section",
+    "        avatarSrc={avatarUrl ?? null}\n    />\n\n    {#if !profileOnly}\n    <section",
+    "avatarSrc={avatarUrl ?? null}\n    />\n\n    {#if !profileOnly}",
   ],
   [
     "</div>\n\n{#if linkMode}",
@@ -180,7 +180,7 @@ export const footerChanges: Change[] = [
   [
     `    <button
         onclick={onSettings}
-        class="p-1.5 rounded text-zam-textMuted hover:text-zam-textPrimary hover:bg-zam-messageHover transition-colors"
+        class="relative p-1.5 rounded text-zam-textMuted hover:text-zam-textPrimary hover:bg-zam-messageHover transition-colors"
         title={t("common.settings")}
         aria-label={t("common.settings")}
     >

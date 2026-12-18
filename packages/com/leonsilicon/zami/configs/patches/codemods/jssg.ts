@@ -1,6 +1,7 @@
 // Exact edits inside syntax nodes that jssg selects, as Haniverse's codemods make them:
 // parsing picks the node (the tightest of the given kinds that contains an anchor), and the
-// edit replaces exact text within it. An edit whose marker is already in the file is skipped,
+// edit replaces exact text within it (or within the new text of an enclosing node an earlier
+// edit changed). An edit whose marker is already in the file is skipped,
 // so a codemod can run again on a file it changed (`bun patch` hands back the patched
 // package); an anchor that isn't found, or is found twice, throws, so upstream drift fails
 // loudly instead of leaving the file unpatched.
@@ -45,7 +46,19 @@ export function editNodes(root: SgRoot, edits: readonly NodeEdit[]): string | nu
   for (const edit of edits) {
     if (source.includes(edit.marker)) continue;
     const node = tightestNode(root, edit);
-    const known = [...pending.keys()].find((other) => other.id() === node.id());
+    // An edit inside a node an earlier edit changed goes into that node's new text: its
+    // replacement would otherwise overwrite this one.
+    const enclosing = new Set([node.id(), ...node.ancestors().map((other) => other.id())]);
+    const known = [...pending.keys()].find((other) => enclosing.has(other.id()));
+    if (
+      known === undefined &&
+      [...pending.keys()].some((other) => other.ancestors().some((up) => up.id() === node.id()))
+    ) {
+      throw new Error(
+        `${root.filename()}: the edit for ${JSON.stringify(edit.from.slice(0, 80))} contains an ` +
+          `earlier edit's node, whose change it would overwrite: list it before that edit.`,
+      );
+    }
     const target = known ?? node;
     const text = pending.get(target) ?? target.text();
     const first = text.indexOf(edit.from);

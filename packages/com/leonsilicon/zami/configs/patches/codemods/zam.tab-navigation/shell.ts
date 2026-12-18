@@ -1,9 +1,6 @@
 import type { Change } from "#codemod";
 
-const spaceSwitcher = `                    <SpaceSidebar
-                        onHomeClick={() => setActiveSpace(null)}
-                        onOpenSpaceSettings={openRoomSettings}
-                    />
+const spaceSwitcher = `                    <SpaceSidebar onOpenSpaceSettings={openRoomSettings} />
 `;
 
 const tabPages = `        </div>
@@ -15,10 +12,6 @@ const tabPages = `        </div>
             <main class="zami-tab-page" dir={uiDir}>
                 <header class="zami-tab-heading"><h2>{t("zami.servers")}</h2></header>
                 <SpaceSidebar
-                    onHomeClick={() => {
-                        setActiveSpace(null);
-                        selectZamiTab("home");
-                    }}
                     onOpenSpaceSettings={openRoomSettings}
                     onNavigate={() => selectZamiTab("home")}
                 />
@@ -26,7 +19,9 @@ const tabPages = `        </div>
         {:else if interfaceState.zamiTab === "settings"}
             <main class="zami-tab-page" dir={uiDir}>
                 {#if interfaceState.modal !== "app-settings"}
-                    <AppSettings bind:this={settingsPage} embedded onLogout={handleLogout} />
+                    {#await loadAppSettings() then { default: AppSettings }}
+                        <AppSettings bind:this={settingsPage} embedded onLogout={handleLogout} />
+                    {/await}
                 {/if}
             </main>
         {:else}
@@ -103,9 +98,8 @@ export const shellChanges: Change[] = [
     'interfaceState.zamiTab !== "home" ||\n            isDragging',
   ],
   [
-    '        if (e.key === "Escape" && !e.shiftKey && dismissTopmost()) {',
-    `        if (e.key === "Escape" && !e.shiftKey &&
-            (dismissTopmost() || settingsPage?.backToCategories())) {`,
+    "            !document.fullscreenElement &&\n            dismissTopmost()\n        ) {",
+    "            !document.fullscreenElement &&\n            (dismissTopmost() || settingsPage?.backToCategories())\n        ) {",
     "(dismissTopmost() || settingsPage?.backToCategories())",
   ],
   [
@@ -119,13 +113,13 @@ export const shellChanges: Change[] = [
     'interfaceState.zamiTab !== "home" ||\n                !interfaceState.leftOpen)',
   ],
   [
-    "        if (dismissTopmost()) return true;\n        if (!interfaceState.leftOpen)",
+    "        if (dismissTopmost()) return true;\n        if (closeThreadPanel()) return true;",
     `        if (dismissTopmost() || settingsPage?.backToCategories()) return true;
         if (interfaceState.zamiTab !== "home") {
             selectZamiTab("home");
             return true;
         }
-        if (!interfaceState.leftOpen)`,
+        if (closeThreadPanel()) return true;`,
     '            selectZamiTab("home");\n            return true;',
   ],
   [

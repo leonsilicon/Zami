@@ -1,4 +1,10 @@
 {
   "source": "repos/com/github/az4521/Zam",
-  "bundles": ["src/lib/push.ts"]
+  "bundles": [
+    "src/lib/push.ts",
+    {
+      "path": "src/lib/components/settings/NotificationSettings.svelte",
+      "language": "html"
+    }
+  ]
 }

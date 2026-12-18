@@ -57,64 +57,45 @@ function holdSendsForCachedRooms(client: MatrixClient): void {
   {
     kinds: program,
     contains: "function sendOutboxMessage(",
-    from: `/**
- * Send a fully-built message content object for the offline outbox
- * (stores/outbox). 2-arg sendMessage form ONLY (the 3-arg overload treats a
- * $-prefixed string as a thread id — CLAUDE.md landmine). On failure the SDK
- * has synthesized a NOT_SENT local echo; snapshot pending echoes before the
- * send so we cancel ONLY the echo our own send created — never a concurrent
- * file/thread/direct send's failed echo (which would make that other message
- * silently vanish).
- */
-export async function sendOutboxMessage(
-    roomId: string,
-    content: Record<string, unknown>,
-): Promise<string> {
-    if (!matrixClient) throw new Error(t("client.notLoggedIn"));
-    const room = matrixClient.getRoom(roomId);
-    // Snapshot the echoes that already exist so that, on failure, we cancel
-    // ONLY the NOT_SENT echo our own send just created — never a concurrent
-    // file/thread/direct send's failed echo (which would make that other
-    // message silently vanish).
-    const before = new Set(
-        (room?.getPendingEvents() ?? []).map((e) => e.getId()),
-    );
-    try {
-        const res = await matrixClient.sendMessage(roomId, content as never);
-        return res.event_id;
-    } catch (err) {
-        const pending = matrixClient.getRoom(roomId)?.getPendingEvents() ?? [];
-        for (let i = pending.length - 1; i >= 0; i--) {
-            const ev = pending[i];
-            if (ev.status === EventStatus.NOT_SENT && !before.has(ev.getId())) {
-                matrixClient.cancelPendingEvent(ev);
-                break;
-            }
-        }
-        throw err;
-    }
-}`,
-    to: `/** Send an outbox item with the same transaction id on every retry. */
-export async function sendOutboxMessage(
-    roomId: string,
-    content: Record<string, unknown>,
-    txnId: string,
+    from: `    hideHistory = false,
 ): Promise<string> {
     if (!matrixClient) throw new Error(t("client.notLoggedIn"));
     const client = matrixClient;
-    try {
-        const res = await client.sendMessage(roomId, content as never, txnId);
-        return res.event_id;
-    } catch (err) {
-        const pending = client.getRoom(roomId)?.getPendingEvents() ?? [];
-        const echo = pending.find(
-            (event) => event.status === EventStatus.NOT_SENT && event.getTxnId() === txnId,
-        );
-        if (echo) client.cancelPendingEvent(echo);
-        throw err;
-    }
-}`,
-    marker: "with the same transaction id on every retry",
+    const room = client.getRoom(roomId);`,
+    to: `    hideHistory = false,
+    // Zami: an outbox item sends with the same transaction id on every retry.
+    txnId?: string,
+): Promise<string> {
+    if (!matrixClient) throw new Error(t("client.notLoggedIn"));
+    const client = matrixClient;
+    const room = client.getRoom(roomId);`,
+    marker: "an outbox item sends with the same transaction id on every retry",
+  },
+  {
+    kinds: program,
+    contains: "function sendOutboxMessage(",
+    from: `        return await sendMaybeHidden(client, roomId, content, {
+            enabled: hideHistory,
+            isCurrent: () => matrixClient === client,
+        });`,
+    to: `        return await sendMaybeHidden(client, roomId, content, {
+            enabled: hideHistory,
+            txnId,
+            isCurrent: () => matrixClient === client,
+        });`,
+    marker: "            enabled: hideHistory,\n            txnId,",
+  },
+  {
+    kinds: program,
+    contains: "function sendOutboxMessage(",
+    from: `            if (ev.status === EventStatus.NOT_SENT && !before.has(ev.getId())) {
+                forgetHiddenSend(ev);`,
+    to: `            if (
+                ev.status === EventStatus.NOT_SENT &&
+                (txnId ? ev.getTxnId() === txnId : !before.has(ev.getId()))
+            ) {
+                forgetHiddenSend(ev);`,
+    marker: "(txnId ? ev.getTxnId() === txnId : !before.has(ev.getId()))",
   },
 ];
 
@@ -218,9 +199,10 @@ function commit(next: OutboxState): void {
     to: `                await sendOutboxMessage(
                     roomId,
                     { ...item.content },
+                    false,
                     item.id,
                 );`,
-    marker: "                    item.id,\n                );",
+    marker: "                    false,\n                    item.id,\n                );",
   },
   {
     kinds: program,

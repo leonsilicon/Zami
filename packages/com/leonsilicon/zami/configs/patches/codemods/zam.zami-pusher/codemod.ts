@@ -3,6 +3,19 @@ import { editNodes } from "@-/com.leonsilicon.zami.configs.patches.codemods";
 
 /** Give Zam's native pusher the identity and alert format of Zami's Expo gateway. */
 export default function codemod(root: SgRoot): string | null {
+  if (root.filename().endsWith("/NotificationSettings.svelte")) {
+    // Zam's iOS settings offer its sideload relays (Bark, ntfy, Companion PWA) in place of
+    // the OS permission prompt. Zami's iOS app pushes through Zami's gateway, as on Android.
+    return editNodes(root, [
+      {
+        kinds: [String(root.root().kind())],
+        contains: "    const iosNative = isIos();",
+        from: "    const iosNative = isIos();",
+        to: "    const iosNative = false; // Zami: iOS pushes through Zami's gateway (zam.zami-pusher)",
+        marker: "const iosNative = false; // Zami",
+      },
+    ]);
+  }
   return editNodes(root, [
     {
       kinds: ["program"],
@@ -64,10 +77,27 @@ function expoPayload(tagPayload: ReturnType<typeof pushTagPayload>) {
     },
     {
       kinds: ["program"],
-      contains: "apnsPayload(pushTagPayload",
-      from: "...apnsPayload(pushTagPayload(ensurePushTag(userId))),",
-      to: "...expoPayload(pushTagPayload(ensurePushTag(userId))),",
-      marker: "expoPayload(pushTagPayload(ensurePushTag(userId)))",
+      contains: "...apnsPayload(",
+      from: `        ...apnsPayload(
+            pushTagPayload(ensurePushTag(matrixClient.getUserId() || "")),
+        ),`,
+      to: `        ...expoPayload(
+            pushTagPayload(ensurePushTag(matrixClient.getUserId() || "")),
+        ),`,
+      marker: "...expoPayload(",
+    },
+    {
+      kinds: ["program"],
+      contains: "await initIosSideloadPush(matrixClient);",
+      from: `        if (isIos()) {
+            await initIosSideloadPush(matrixClient);
+            return;
+        }
+`,
+      to: `        // Zami: iOS registers its Expo token with Zami's gateway (the "fcm"
+        // path below), not one of Zam's sideload relays (Bark, ntfy, PWA).
+`,
+      marker: "not one of Zam's sideload relays",
     },
     {
       kinds: ["program"],

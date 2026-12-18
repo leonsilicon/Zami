@@ -24,12 +24,14 @@ export type HomeStorage = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
 const HOMES_KEY = "zami_home";
 
-// Zam's rooms store (`src/lib/stores/rooms.svelte.ts`) and its per-account keys
-// (`src/lib/utils/scopedStorage.ts`). `__tests__/home.test.ts` checks them against the
-// pinned Zam, so a change upstream fails there, not silently at launch.
+// Zam's rooms store (`src/lib/stores/rooms.svelte.ts`, `src/lib/utils/homeLastRoom.ts`) and
+// its per-account keys (`src/lib/utils/scopedStorage.ts`). `__tests__/home.test.ts` checks
+// them against the pinned Zam, so a change upstream fails there, not silently at launch.
 export const ZAM_LAST_ROOMS_KEY = "matrix_last_room_by_space";
 export const ZAM_LAST_SPACE_KEY = "matrix_last_space";
 export const ZAM_HOME_SPACE = "__home__";
+/** Which part of a split Home (Rooms or Direct messages) is shown; none means Rooms. */
+export const ZAM_HOME_SECTION_KEY = "matrix_home_section";
 
 export function zamScopedKey(base: string, userId: string): string {
   return `${base}:${userId}`;
@@ -117,7 +119,8 @@ export function pruneHomes(storage: HomeStorage, userIds: readonly string[]): vo
 }
 
 /**
- * Makes the home the place Zam opens on: its last space, and that space's last room. Called
+ * Makes the home the place Zam opens on: its last space, and that space's last room (for
+ * Home, the room of Home's Rooms section, which is all of Home unless it's split). Called
  * before Zam's rooms store loads (it reads them as it starts, and so does the restore, for
  * the room whose messages it decrypts first).
  */
@@ -127,6 +130,8 @@ export function landOnHome(storage: HomeStorage, userId: string, home: Home): vo
   rooms[home.spaceId ?? ZAM_HOME_SPACE] = home.roomId;
   storage.setItem(roomsKey, JSON.stringify(rooms));
   const spaceKey = zamScopedKey(ZAM_LAST_SPACE_KEY, userId);
-  if (home.spaceId === null) storage.removeItem(spaceKey);
-  else storage.setItem(spaceKey, home.spaceId);
+  if (home.spaceId === null) {
+    storage.removeItem(spaceKey);
+    storage.removeItem(zamScopedKey(ZAM_HOME_SECTION_KEY, userId));
+  } else storage.setItem(spaceKey, home.spaceId);
 }

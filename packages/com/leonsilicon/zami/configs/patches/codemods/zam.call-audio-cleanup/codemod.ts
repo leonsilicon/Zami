@@ -5,12 +5,12 @@ export default function codemod(root: SgRoot): string | null {
   if (root.filename().endsWith("/livekitCall.ts")) {
     return editNodes(root, [
       {
+        // Upstream drops each element's stream on hang-up; stop playback too.
         kinds: ["function_declaration"],
         contains: "async function leaveVoiceCallInternal()",
-        from: "        for (const el of call.audioEls) el.remove();\n        call.audioEls.clear();",
-        to: "        for (const track of call.elByTrack.keys()) detachRemoteAudio(call, track);",
-        marker:
-          "\n        for (const track of call.elByTrack.keys()) detachRemoteAudio(call, track);",
+        from: "        for (const el of call.audioEls) {\n            el.srcObject = null;",
+        to: "        for (const el of call.audioEls) {\n            el.pause();\n            el.srcObject = null;",
+        marker: "\n            el.pause();\n            el.srcObject = null;",
       },
       {
         kinds: ["function_declaration"],
@@ -19,15 +19,6 @@ export default function codemod(root: SgRoot): string | null {
         to: "            for (const track of call.elByTrack.keys()) detachRemoteAudio(call, track);",
         marker:
           "\n            for (const track of call.elByTrack.keys()) detachRemoteAudio(call, track);",
-      },
-      {
-        kinds: ["function_declaration"],
-        contains: "function attachRemoteAudio(",
-        from: "        () => track.attach(el),",
-        to: `        () => {
-            if (activeVoice === call && call.elByTrack.get(track) === el) track.attach(el);
-        },`,
-        marker: "if (activeVoice === call && call.elByTrack.get(track) === el) track.attach(el);",
       },
       {
         kinds: ["function_declaration"],
@@ -72,15 +63,16 @@ if (typeof document !== "undefined") {
     {
       kinds: ["function_declaration"],
       contains: "function scheduleSegments(",
-      from: "        out?.push(osc);",
-      to: `        if (dest === master || dest === ringGain) {
-            pendingTones.set(osc, out !== undefined);
-            osc.onended = () => {
-                if (pendingTones.delete(osc) && pendingTones.size === 0)
-                    closeSoundContext();
-            };
-        }
-        out?.push(osc);`,
+      from: `        osc.onended = () => {
+            osc.disconnect();
+            gain.disconnect();
+        };`,
+      to: `        if (dest === master || dest === ringGain) pendingTones.set(osc, out !== undefined);
+        osc.onended = () => {
+            osc.disconnect();
+            gain.disconnect();
+            if (pendingTones.delete(osc) && pendingTones.size === 0) closeSoundContext();
+        };`,
       marker: "pendingTones.set(osc, out !== undefined)",
     },
     {

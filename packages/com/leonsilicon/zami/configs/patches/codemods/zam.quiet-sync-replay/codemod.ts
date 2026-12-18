@@ -42,37 +42,33 @@ const clientEdits = [
   {
     kinds: program,
     contains: "function onAnyReceiptEvent(",
-    from: `export function onAnyReceiptEvent(callback: () => void): () => void {
+    from: `export function onAnyReceiptEvent(
+    callback: (event: MatrixEvent, room: Room) => void,
+): () => void {
     if (!matrixClient) return () => {};
     matrixClient.on(RoomEvent.Receipt as never, callback as never);
     return () =>
         matrixClient?.off(RoomEvent.Receipt as never, callback as never);
 }
 `,
-    to: `/** Called once for all the receipts in the backlog a launch replays (startSync). */
+    to: `/** Called once, with no receipt, for the backlog a launch replays (startSync). */
 const receiptSubscribers = new Set<() => void>();
 
-export function onAnyReceiptEvent(callback: () => void): () => void {
+export function onAnyReceiptEvent(
+    callback: (event?: MatrixEvent, room?: Room) => void,
+): () => void {
     if (!matrixClient) return () => {};
     const client = matrixClient;
     // A sync brings a receipt with every message (the SDK takes its sender
-    // to have read it), and what's told here looks through every room: once
-    // for the receipts of one turn of the event loop, not once for each.
-    let told = false;
-    let subscribed = true;
-    const handler = () => {
-        if (!initialSyncComplete || told) return;
-        told = true;
-        setTimeout(() => {
-            told = false;
-            if (subscribed) callback();
-        }, 0);
+    // to have read it). The backlog's are told once, when it's all in.
+    const handler = (event: MatrixEvent, room: Room) => {
+        if (initialSyncComplete) callback(event, room);
     };
-    receiptSubscribers.add(callback);
+    const caughtUp = () => callback();
+    receiptSubscribers.add(caughtUp);
     client.on(RoomEvent.Receipt as never, handler as never);
     return () => {
-        subscribed = false;
-        receiptSubscribers.delete(callback);
+        receiptSubscribers.delete(caughtUp);
         client.off(RoomEvent.Receipt as never, handler as never);
     };
 }
@@ -113,8 +109,14 @@ const roomsEdits = [
   {
     kinds: program,
     contains: "function bumpUnreadTick(",
-    from: `export function bumpUnreadTick(): void {
-    roomsState.unreadTick++;
+    from: `let unreadTickQueued = false;
+export function bumpUnreadTick(): void {
+    if (unreadTickQueued) return;
+    unreadTickQueued = true;
+    queueMicrotask(() => {
+        unreadTickQueued = false;
+        roomsState.unreadTick++;
+    });
 }
 `,
     to: `/** How long a burst of unread changes is gathered into one bump. */
@@ -123,8 +125,8 @@ let unreadBump: ReturnType<typeof setTimeout> | null = null;
 
 export function bumpUnreadTick(): void {
     // Every row of the room list re-derives from this, and a sync delivers
-    // events (then their decryptions) in bursts of thousands: once for each
-    // burst, not once for each event.
+    // events (then their decryptions) in bursts of thousands over many
+    // tasks: once for each burst, not once for each task.
     unreadBump ??= setTimeout(() => {
         unreadBump = null;
         roomsState.unreadTick++;

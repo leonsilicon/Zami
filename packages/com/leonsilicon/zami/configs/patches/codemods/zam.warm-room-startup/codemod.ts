@@ -130,16 +130,14 @@ const clientEdits = [
     contains: "function startSync(",
     from: `                ),
         });
-        if (cryptoDown && !slidingSync) {
-            logSync(
+        if (receiptsLoadedClient !== client) {
 `,
     to: `                ),
         });
         if (!canStart()) return;
-        if (cryptoDown && !slidingSync) {
-            logSync(
+        if (receiptsLoadedClient !== client) {
 `,
-    marker: "if (!canStart()) return;\n        if (cryptoDown && !slidingSync)",
+    marker: "if (!canStart()) return;\n        if (receiptsLoadedClient !== client)",
   },
   {
     kinds: ["program"],
@@ -311,7 +309,7 @@ const clientEdits = [
     if (matrixClient === client) hydrateLearnedMediaSizes(savedSizes ?? []);
     if (matrixClient === client && savedHierarchies)
         for (const [spaceId, list] of Object.entries(savedHierarchies))
-            if (!hierarchyCache.has(spaceId)) hierarchyCache.set(spaceId, list);
+            if (!hierarchyCache.has(spaceId)) setHierarchyCache(spaceId, list);
     if (!snapshot || matrixClient !== client || roomListComplete) return;
     const cache = materializeSnapshot(client, snapshot);
     // The cached tail of an encrypted room is ciphertext. Decrypt the room the
@@ -335,16 +333,25 @@ const clientEdits = [
         if (matrixClient !== client || roomListComplete) return;
     }
     for (const [spaceId, list] of Object.entries(snapshot.hierarchies ?? {}))
-        if (!hierarchyCache.has(spaceId)) hierarchyCache.set(spaceId, list);
+        if (!hierarchyCache.has(spaceId)) setHierarchyCache(spaceId, list);
     roomListCache = cache;
-    for (const r of snapshot.rooms)
-        if (r.unread !== undefined) savedUnread.set(r.roomId, r.unread);
+    for (const r of snapshot.rooms) {
+        if (r.unread !== undefined) {
+            savedUnreadVerdicts.set(r.roomId, {
+                unread: !!r.unread,
+                highlight: r.unread ? (r.highlight ?? 0) : 0,
+            });
+        }
+    }
     bootUnread.restore(
         snapshot.rooms
             .filter((r) => r.unread !== undefined)
             .map((r) => [
                 r.roomId,
-                { unread: !!r.unread, highlight: r.highlight ?? 0 },
+                {
+                    unread: !!r.unread,
+                    highlight: r.unread ? (r.highlight ?? 0) : 0,
+                },
             ]),
     );
     void decryptCachedEvents(client, cache, preferredRoomId);
@@ -430,7 +437,7 @@ async function hydrateRoomListCache(client: MatrixClient): Promise<void> {
         let changed = false;
         for (const [spaceId, list] of Object.entries(saved)) {
             if (hierarchyFetchedAt.has(spaceId)) continue;
-            hierarchyCache.set(spaceId, list);
+            setHierarchyCache(spaceId, list);
             changed = true;
         }
         if (changed) for (const cb of roomUpdateSubscribers) cb();
@@ -446,16 +453,25 @@ async function hydrateRoomListCache(client: MatrixClient): Promise<void> {
     hydrateLearnedMediaSizes(savedSizes ?? []);
     if (!snapshot || roomListComplete) return;
     for (const [spaceId, list] of Object.entries(snapshot.hierarchies ?? {}))
-        if (!hierarchyCache.has(spaceId)) hierarchyCache.set(spaceId, list);
+        if (!hierarchyCache.has(spaceId)) setHierarchyCache(spaceId, list);
     roomListCache = materializeSnapshot(client, snapshot, true);
-    for (const r of snapshot.rooms)
-        if (r.unread !== undefined) savedUnread.set(r.roomId, r.unread);
+    for (const r of snapshot.rooms) {
+        if (r.unread !== undefined) {
+            savedUnreadVerdicts.set(r.roomId, {
+                unread: !!r.unread,
+                highlight: r.unread ? (r.highlight ?? 0) : 0,
+            });
+        }
+    }
     bootUnread.restore(
         snapshot.rooms
             .filter((r) => r.unread !== undefined)
             .map((r) => [
                 r.roomId,
-                { unread: !!r.unread, highlight: r.highlight ?? 0 },
+                {
+                    unread: !!r.unread,
+                    highlight: r.unread ? (r.highlight ?? 0) : 0,
+                },
             ]),
     );
 }
