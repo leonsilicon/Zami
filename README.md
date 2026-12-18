@@ -144,8 +144,12 @@ vpx _maestro          # the Maestro flows (apps/zami/.maestro) on an iOS simulat
 from that fork starts the `Zami upstream sync` workflow through the
 [webhook Worker](apps/upstream-sync/README.md). You can also run it from the Actions tab.
 The workflow checks the official Zam remote, validates Zami's codemods and builds the web
-app before updating the submodule pin on `trunk`. If a codemod stops applying, the workflow
-log identifies it and the pin stays on the last buildable revision.
+app before updating the submodule pin on `trunk`. If a codemod stops applying, the pin stays
+on the last buildable revision, and the workflow opens an issue, "Zami upstream sync is
+failing", assigned to the repository's owner: it names the codemods, comments when that list
+changes, and closes when a sync passes. (The runs are the webhook Worker's, so GitHub's own
+failure emails go to its app, not to anyone.) To check a particular upstream commit without
+bumping the pin, run the workflow with its `commit` input.
 
 To try the latest upstream commit locally, stage its pin before running the checks:
 
