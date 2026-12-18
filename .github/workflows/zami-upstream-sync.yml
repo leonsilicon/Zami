@@ -76,10 +76,11 @@ jobs:
         id: verify
         if: steps.upstream.outputs.commit != ''
         run: |
-          set -uo pipefail
+          set -euo pipefail
           echo "stage=codemods" >> "$GITHUB_OUTPUT"
-          vpx _patches check 2>&1 | tee patches.log
-          status=${PIPESTATUS[0]}
+          # The check's status, without -e ending the step before the failures are recorded.
+          status=0
+          vpx _patches check 2>&1 | tee patches.log || status=$?
           log=$(sed 's/\x1b\[[0-9;]*m//g' patches.log)
           echo "failing=$(awk '/^FAIL  /{print $2}' <<< "$log" | paste -sd, -)" >> "$GITHUB_OUTPUT"
           echo "reflowed=$(grep -c 'reflowed anchor:' <<< "$log")" >> "$GITHUB_OUTPUT"
