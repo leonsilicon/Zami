@@ -15,7 +15,7 @@ export interface WebContextOptions {
 
 export interface WebContext {
   readonly frame: HTMLIFrameElement;
-  /** Resolves once the page has loaded and `script` has run. */
+  /** Resolves once the page has loaded and `script` has run; rejects if it closes first. */
   readonly ready: Promise<void>;
   readonly closed: boolean;
   /** Runs `source`, the body of an async function of `args`, in the page. */
@@ -94,8 +94,9 @@ export function openWebContext(options: WebContextOptions = {}): WebContext {
   const pending = new Map<number, { resolve(value: unknown): void; reject(error: Error): void }>();
   const messageListeners = new Set<(message: unknown) => void>();
   const closeListeners = new Set<() => void>();
-  let markReady: () => void = () => {};
-  const loaded = new Promise<void>((resolve) => (markReady = resolve));
+  const { promise: loaded, resolve: markReady, reject: markClosed } = Promise.withResolvers<void>();
+  // (Whoever waits for it hears of it. Nobody has to.)
+  loaded.catch(() => {});
 
   const channel = new MessageChannel();
   // The page says hello once: it gets the port, and everything else goes over it.
@@ -131,12 +132,16 @@ export function openWebContext(options: WebContextOptions = {}): WebContext {
       if (closed) throw new Error("This web context is closed");
       const id = nextRun++;
       return new Promise((resolve, reject) => {
-        pending.set(id, { resolve, reject });
+        // (Throws for arguments that can't be cloned: there's no answer to wait for then.)
         channel.port1.postMessage({ run: id, source, args });
+        pending.set(id, { resolve, reject });
       });
     },
     post(message) {
-      void loaded.then(() => channel.port1.postMessage({ message }));
+      void loaded.then(
+        () => channel.port1.postMessage({ message }),
+        () => {},
+      );
     },
     onMessage(listener) {
       messageListeners.add(listener);
@@ -153,13 +158,18 @@ export function openWebContext(options: WebContextOptions = {}): WebContext {
       channel.port1.close();
       frame.remove();
       for (const url of urls) URL.revokeObjectURL(url);
-      for (const call of pending.values()) call.reject(new Error("This web context closed"));
+      const error = new Error("This web context closed");
+      markClosed(error);
+      for (const call of pending.values()) call.reject(error);
       pending.clear();
       for (const listener of closeListeners) listener();
     },
   };
   // srcdoc, not a blob: URL: Zam's CSP allows frames from anywhere (`frame-src *`), which
   // doesn't cover blob: URLs, and a srcdoc frame isn't fetched at all.
+  context.ready.catch((error: unknown) => {
+    if (!closed) console.error("[zami] a web context's script failed", error);
+  });
   frame.srcdoc = page;
   document.body.append(frame);
   return context;

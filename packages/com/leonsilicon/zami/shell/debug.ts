@@ -19,7 +19,7 @@ export function createShellDebug(inject: (script: string) => void): ShellDebug {
     evaluate(code) {
       const id = `debug${next++}`;
       const reply = (field: string) =>
-        `window.ReactNativeWebView.postMessage(JSON.stringify({ type: "zami", event: "debug", id: ${JSON.stringify(id)}, ${field} }))`;
+        `window.__zamiShell.post({ type: "zami", event: "debug", id: ${JSON.stringify(id)}, ${field} })`;
       inject(
         `(async () => { try { const value = await (async () => { ${code}\n })(); ${reply("value")}; } ` +
           `catch (e) { ${reply("error: String((e && e.stack) || e)")}; } })(); true;`,

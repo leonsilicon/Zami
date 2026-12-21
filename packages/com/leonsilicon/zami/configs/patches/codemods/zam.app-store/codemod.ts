@@ -159,14 +159,14 @@ export default function codemod(root: SgRoot): string | null {
         "APP_VERSION: zamiVersion",
       ],
       [
-        "{#if !CAN_INSTALL_UPDATE}",
-        "{#if !appStoreBuild && !CAN_INSTALL_UPDATE}",
-        "{#if !appStoreBuild && !CAN_INSTALL_UPDATE}",
+        "{#if !CAN_INSTALL_UPDATE && !isMobileNative()}",
+        "{#if !appStoreBuild && !CAN_INSTALL_UPDATE && !isMobileNative()}",
+        "{#if !appStoreBuild && !CAN_INSTALL_UPDATE && !isMobileNative()}",
       ],
       [
-        "            {:else}\n                <button\n                    onclick={check}",
-        "            {:else if !appStoreBuild}\n                <button\n                    onclick={check}",
-        "{:else if !appStoreBuild}",
+        "{:else if !iosApp}\n                <button\n                    onclick={check}",
+        "{:else if !appStoreBuild && !iosApp}\n                <button\n                    onclick={check}",
+        "{:else if !appStoreBuild && !iosApp}",
       ],
     ]);
   }
@@ -207,7 +207,13 @@ export default function codemod(root: SgRoot): string | null {
 
   if (file.endsWith("/settingsSearch.ts")) {
     const text = root.root().text();
-    const hiddenKeys = ["linkPreviews", "linkPreviewMedia"];
+    const hiddenKeys = [
+      "linkPreviews",
+      "linkPreviewMedia",
+      "gifDefaultTab",
+      "pluginRepositories",
+      "syncPlugins",
+    ];
     return edits([
       [
         'import { t } from "$lib/i18n";',
@@ -220,7 +226,8 @@ export default function codemod(root: SgRoot): string | null {
         if (start < 0 || end <= start) throw new Error(`Search entry moved: ${key}`);
         const from = text.slice(start, end);
         const marker = `    ...(appStoreBuild ? [] : [/* ${key} */`;
-        return [from, `${marker}\n${from}    ]),\n`, marker];
+        // \`satisfies\` keeps the entries' literal tab types, which the conditional loses.
+        return [from, `${marker}\n${from}    ] satisfies SettingsSearchEntry[]),\n`, marker];
       }),
     ]);
   }
@@ -229,13 +236,13 @@ export default function codemod(root: SgRoot): string | null {
     return edits([
       imports("appStoreBuild"),
       [
-        "            {#if !CAN_INSTALL_UPDATE}",
-        `            <nav class="mt-4 flex flex-wrap justify-center gap-4 text-sm text-zam-accentText underline">
-                ${links}
-                <a href="${policy}/support.html#community" target="_blank" rel="noopener noreferrer">{t("zami.community")}</a>
-            </nav>
+        "                {#if !CAN_INSTALL_UPDATE && !isMobileNative()}",
+        `                <nav class="mt-4 flex flex-wrap justify-center gap-4 text-sm text-zam-accentText underline">
+                    ${links}
+                    <a href="${policy}/support.html#community" target="_blank" rel="noopener noreferrer">{t("zami.community")}</a>
+                </nav>
 
-            {#if !appStoreBuild && !CAN_INSTALL_UPDATE}`,
+                {#if !appStoreBuild && !CAN_INSTALL_UPDATE && !isMobileNative()}`,
         `href="${policy}/privacy.html"`,
       ],
     ]);
@@ -313,8 +320,8 @@ export default function codemod(root: SgRoot): string | null {
         "const matchesFilter = $derived",
       ],
       [
-        "                {#if isCallEvent}\n                    {#if callSummary}",
-        '                {#if matchesFilter}\n                    <p class="text-sm italic text-zam-textMuted">{t("zami.messageFiltered")}</p>\n                {:else if isCallEvent}\n                    {#if callSummary}',
+        "                        {#if isCallEvent}\n                            {#if callSummary}",
+        '                        {#if matchesFilter}\n                            <p class="text-sm italic text-zam-textMuted">{t("zami.messageFiltered")}</p>\n                        {:else if isCallEvent}\n                            {#if callSummary}',
         't("zami.messageFiltered")',
       ],
       [
@@ -333,6 +340,11 @@ export default function codemod(root: SgRoot): string | null {
         "gameInvite && !appStoreBuild",
       ],
       [
+        '    const widgetLaunch = $derived(\n        eventType === "m.room.message" &&',
+        '    const widgetLaunch = $derived(\n        !appStoreBuild &&\n        eventType === "m.room.message" &&',
+        "const widgetLaunch = $derived(\n        !appStoreBuild &&",
+      ],
+      [
         "{#if isSwf && (file || fileUrl)}",
         "{#if !appStoreBuild && isSwf && (file || fileUrl)}",
         "!appStoreBuild && isSwf",
@@ -346,7 +358,22 @@ export default function codemod(root: SgRoot): string | null {
   }
 
   if (file.endsWith("/MessageInput.svelte")) {
-    // The same callback is passed to the phone sheet and desktop composer menu.
+    const gameInvite = `                                onInviteToGame={roomId
+                                    ? () => openGameInviteDialog(roomId)
+                                    : undefined}
+                                onInsertTimestamp={openTimestampPicker}
+                                onScheduleMessage={scheduleAvailable
+                                    ? openSchedulePicker
+                                    : undefined}
+                                onAddWidget={canAddWidget
+                                    ? () => openAddWidgetDialog(roomId)
+                                    : undefined}
+                            />
+                        </div>`;
+    const gated = gameInvite.replace(
+      "{roomId\n                                    ? () => openGameInviteDialog(roomId)",
+      "{roomId && inviteToGame\n                                    ? () => inviteToGame(roomId)",
+    );
     return edits([
       [
         '    import { openGameInviteDialog } from "$lib/stores/gameInviteDialog.svelte";',
@@ -355,15 +382,14 @@ export default function codemod(root: SgRoot): string | null {
     const inviteToGame = appStoreBuild ? undefined : openGameInviteDialog;`,
         "const inviteToGame",
       ],
+      ...["{:else}", "{/if}"].map((branch): [string, string, string] => {
+        const suffix = `\n                    ${branch}`;
+        return [gameInvite + suffix, gated + suffix, gated + suffix];
+      }),
       [
-        "                                onInviteToGame={() =>\n                                    openGameInviteDialog(roomId)}\n                                onInsertTimestamp={openTimestampPicker}\n                            />\n                        </div>\n                    {:else}",
-        "                                onInviteToGame={inviteToGame ? () => inviteToGame(roomId) : undefined}\n                                onInsertTimestamp={openTimestampPicker}\n                            />\n                        </div>\n                    {:else}",
-        "onInviteToGame={inviteToGame ? () => inviteToGame(roomId) : undefined}\n                                onInsertTimestamp={openTimestampPicker}\n                            />\n                        </div>\n                    {:else}",
-      ],
-      [
-        "                                onInviteToGame={() =>\n                                    openGameInviteDialog(roomId)}\n                                onInsertTimestamp={openTimestampPicker}\n                            />\n                        </div>\n                    {/if}",
-        "                                onInviteToGame={inviteToGame ? () => inviteToGame(roomId) : undefined}\n                                onInsertTimestamp={openTimestampPicker}\n                            />\n                        </div>\n                    {/if}",
-        "onInviteToGame={inviteToGame ? () => inviteToGame(roomId) : undefined}\n                                onInsertTimestamp={openTimestampPicker}\n                            />\n                        </div>\n                    {/if}",
+        "        return roomId ? canManageWidgets(roomId) : false;",
+        "        return roomId && !appStoreBuild ? canManageWidgets(roomId) : false;",
+        "return roomId && !appStoreBuild ? canManageWidgets",
       ],
     ]);
   }

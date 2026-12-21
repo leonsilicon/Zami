@@ -34,9 +34,10 @@ Everything below is in place; this is what to check or redo.
 - **The gateway** is deployed (below). Newly attached credentials can take about 15
   minutes before Expo stops answering `InvalidCredentials`.
 - **Optional, not on: enhanced push security.** Turned on in the Expo project's settings,
-  it makes Expo accept pushes only with an access token: `vpx wrangler secret put
-  EXPO_ACCESS_TOKEN`. It stops pushes sent to Expo directly, but not through the gateway:
-  the Matrix spec gives the notify endpoint no authentication, as with Sygnal.
+  it makes Expo accept pushes only with an access token: `vpx cf workers secrets update
+  EXPO_ACCESS_TOKEN --type secret_text` from this directory. It stops pushes sent to Expo
+  directly, but not through the gateway: the Matrix spec gives the notify endpoint no
+  authentication, as with Sygnal.
 
 In the app, Settings → Debug Info shows the provider (`fcm`, Zam's name for its native
 path), the push token, the pusher the homeserver holds (pointing at this gateway), and the
@@ -50,12 +51,14 @@ simulator build has no provisioning profile to say so.
 
 ```sh
 cd apps/push-gateway
-vpx wrangler deploy
+vpx cf deploy
 ```
 
-`wrangler.jsonc` puts the Worker on the custom domain `zami-push.leonsilicon.com`;
-Cloudflare creates its DNS record and certificate on the first deploy. It needs a Wrangler
-login (`vpx wrangler login`) on the account that holds the `leonsilicon.com` zone.
+`cf` builds the Worker with Vite+ and the Cloudflare Vite plugin, then deploys it.
+`cloudflare.config.ts` puts it on the custom domain `zami-push.leonsilicon.com`;
+Cloudflare creates its DNS record and certificate on the first deploy. It needs a `cf`
+login (`vpx cf auth login`) on the account that holds the `leonsilicon.com` zone.
+`vpx cf deploy --dry-run` shows what it would deploy without signing in.
 
 ## What it sends
 
@@ -84,7 +87,7 @@ on the device: an iOS Notification Service Extension and an Android background t
 
 - **200 with `rejected`:** pushkeys the homeserver should delete the pushers of. They are
   tokens Expo says are dead (`DeviceNotRegistered`), pushkeys that aren't Expo push tokens,
-  and app ids not in `APP_IDS` (`wrangler.jsonc`), as Sygnal rejects app ids it has no
+  and app ids not in `APP_IDS` (`cloudflare.config.ts`), as Sygnal rejects app ids it has no
   app for.
 - **502:** Expo is unavailable, rate-limiting, or says its error is transient. The
   homeserver retries later.
@@ -99,8 +102,9 @@ for homeservers' retries), since it keeps no state.
 ## Developing
 
 - `vp run test` runs the package's tests.
-- `vpx wrangler dev` runs the Worker locally, sending to the real Expo service. A made-up
+- `vpx cf dev` runs the Worker locally, sending to the real Expo service. A made-up
   token (`ExponentPushToken[…]`) comes back rejected.
-- `vpx wrangler types --include-runtime=false` after changing `wrangler.jsonc`.
-- `vpx wrangler tail` streams the deployed Worker's logs: one JSON line per notify, with
-  counts and error codes, never pushkeys or ids.
+- `env.d.ts` infers `Env` from `cloudflare.config.ts`, so a changed binding needs no
+  generated types.
+- `vpx cf observability tail --worker zami-push-gateway` streams the deployed Worker's
+  logs: one JSON line per notify, with counts and error codes, never pushkeys or ids.

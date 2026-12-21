@@ -21,6 +21,8 @@ export function createAppPlugin(options: { canGoBack: () => boolean }): AppPlugi
   let events: PluginEvents | null = null;
   let backButtonHandled = true;
   const recentUrls = new Map<string, number>();
+  /** The document that's told what the app was launched with. */
+  let launchDocument: string | null = null;
 
   function openUrl(url: string): void {
     const now = Date.now();
@@ -40,7 +42,11 @@ export function createAppPlugin(options: { canGoBack: () => boolean }): AppPlugi
         version: Application.nativeApplicationVersion ?? "",
       }),
       getState: () => ({ isActive: AppState.currentState === "active" }),
-      getLaunchUrl: async () => {
+      // To the launch's own document alone: one that's loaded later in the run (an account
+      // switch, a new web process) would follow the same link again.
+      getLaunchUrl: async (_options, { document }) => {
+        launchDocument ??= document;
+        if (document !== launchDocument) return undefined;
         const url = await Linking.getInitialURL();
         return url ? { url } : undefined;
       },

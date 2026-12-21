@@ -6,9 +6,12 @@
 // here, over react-native-webview's messages, makes Zam take the paths it takes in a native
 // app, with the plugins implemented in React Native (bridge.ts).
 //
+// It also gives the document its id, which goes with everything it posts (protocol.ts), and
+// is the one way the page's code talks to the shell (`__zamiShell.post`).
+//
 // It's plain ES2017 in a string: it runs in the page, and Hermes can't turn a function back
-// into its source. __tests__/bootstrap.test.ts runs it against the real @capacitor/core.
-import { launchFrameScript } from "#launch-frame";
+// into its source. __tests__/bridge.test.ts runs it against the real @capacitor/core.
+import { launchRequestsScript } from "#launch-requests";
 import type { PluginHeader } from "#protocol";
 
 export interface BootstrapConfig {
@@ -17,13 +20,13 @@ export interface BootstrapConfig {
   /** The app's id (com.leonsilicon.zami, or .staging), for codemods that need it. */
   appId: string | null;
   headers: PluginHeader[];
-  /** The saved launch page (its JSON), which the page draws before its own code loads. */
-  launchPage?: string | null;
 }
 
 const SOURCE = String.raw`(function (config) {
   "use strict";
   if (window.__zamiShell) return;
+
+  var documentId = Date.now().toString(36) + "-" + Math.random().toString(36).slice(2);
 
   // Messages wait, in order, until react-native-webview's postMessage exists (it's defined
   // by another document-start script, which may run after this one).
@@ -44,7 +47,7 @@ const SOURCE = String.raw`(function (config) {
     while (pending.length > 0) native.postMessage(pending.shift());
   }
   function post(message) {
-    pending.push(JSON.stringify(message));
+    pending.push(JSON.stringify({ document: documentId, message: message }));
     flush();
   }
 
@@ -55,7 +58,14 @@ const SOURCE = String.raw`(function (config) {
   cap.isLoggingEnabled = false;
 
   function toNative(pluginId, methodName, options, stored) {
-    var callbackId = "zami" + nextId++;
+    var callbackId = documentId + ":" + nextId++;
+    // A listener that's removed hears nothing more.
+    if (methodName === "removeListener" && options) delete callbacks[options.callbackId];
+    else if (methodName === "removeAllListeners") {
+      Object.keys(callbacks).forEach(function (id) {
+        if (callbacks[id].listensTo === pluginId) delete callbacks[id];
+      });
+    }
     callbacks[callbackId] = stored;
     post({
       type: "capacitor",
@@ -78,7 +88,9 @@ const SOURCE = String.raw`(function (config) {
       callback = options;
       options = undefined;
     }
-    return toNative(pluginId, methodName, options, { callback: callback });
+    var stored = { callback: callback };
+    if (methodName === "addListener") stored.listensTo = pluginId;
+    return toNative(pluginId, methodName, options, stored);
   };
   cap.fromNative = function (result) {
     var stored = callbacks[result.callbackId];
@@ -187,11 +199,15 @@ const SOURCE = String.raw`(function (config) {
     platform: config.platform,
     appId: config.appId,
     plugins: config.headers.map(function (h) { return h.name; }),
+    post: post,
     watchBottomInset: watchBottomInset,
   };
 })`;
 
 /** The bootstrap for `config`, ready to run in the page. */
-export function bootstrapScript({ launchPage = null, ...config }: BootstrapConfig): string {
-  return `${SOURCE}(${JSON.stringify(config)});${launchFrameScript(launchPage)}`;
+export function bootstrapScript(config: BootstrapConfig): string {
+  // The requests go first: they're on their way while the rest of this runs. (Not in a page
+  // that's embedded in another: it isn't the app, whatever origin it's from.)
+  const script = `${launchRequestsScript()}${SOURCE}(${JSON.stringify(config)});`;
+  return `if (!window.parent || window.parent === window) {${script}}`;
 }

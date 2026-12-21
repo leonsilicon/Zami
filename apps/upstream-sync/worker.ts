@@ -82,8 +82,13 @@ export default {
     if (request.headers.get("x-github-event") !== "push") {
       return new Response(null, { status: 204 });
     }
-    const push: { ref?: string; deleted?: boolean; repository?: { full_name?: string } } | null =
-      JSON.parse(Buffer.concat(chunks, bytes).toString("utf8"));
+    let push: { ref?: string; deleted?: boolean; repository?: { full_name?: string } } | null;
+    try {
+      push = JSON.parse(Buffer.concat(chunks, bytes).toString("utf8"));
+    } catch {
+      // (GitHub can send a webhook as a form instead: this one has to be set to JSON.)
+      return new Response("The payload isn't JSON", { status: 400 });
+    }
     if (
       push?.ref !== "refs/heads/master" ||
       push.deleted ||

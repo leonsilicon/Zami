@@ -1,25 +1,28 @@
 #!/usr/bin/env node
-// Upload Zami to TestFlight: `vpx _testflight` from anywhere in the repo.
+// Build an iOS release from anywhere in the repo.
 //
-//   vpx _testflight                     build the app "Zami" and upload it
-//   vpx _testflight --variant staging   the same for "(S) Zami" (apps/zami/app.config.ts)
-//   vpx _testflight --export-only       stop after the signed .ipa
+//   vpx _testflight                     upload "(S) Zami" to TestFlight
+//   vpx _testflight --app-store         upload "Zami" for App Store submission
+//   vpx _testflight --export-only       export a signed .ipa for "Zami"
 //
 // Needs an App Store Connect API key (ASC_KEY_ID, ASC_ISSUER_ID, and ASC_KEY_PATH or
 // ASC_KEY_P8) and one of the team's distribution certificates in the keychain. On
 // GitHub Actions it writes the build number to the job summary.
 import { appendFileSync } from "node:fs";
-import { ascKeyFromEnv, runTestflight, variantFromArgs } from "#testflight";
+import { ascKeyFromEnv, runIosRelease, variantFromArgs } from "#testflight";
 
 const args = process.argv.slice(2);
-const upload = !args.includes("--export-only");
-const variant = variantFromArgs(args);
-const version = await runTestflight({ key: ascKeyFromEnv(), upload, variant });
+const appStore = args.includes("--app-store");
+const exportOnly = args.includes("--export-only");
+if (appStore && exportOnly) throw new Error("Choose either --app-store or --export-only.");
+const destination = appStore ? "app-store" : exportOnly ? "export" : "testflight";
+const variant = variantFromArgs(args, destination === "testflight" ? "staging" : "production");
+const version = await runIosRelease({ key: ascKeyFromEnv(), destination, variant });
 if (process.env.GITHUB_STEP_SUMMARY) {
-  appendFileSync(
-    process.env.GITHUB_STEP_SUMMARY,
-    upload
-      ? `Uploaded the ${variant} build ${version} to TestFlight. It reaches testers once App Store Connect has processed it.\n`
-      : `Exported the ${variant} build ${version}.\n`,
-  );
+  const summary = {
+    testflight: `Uploaded (S) Zami build ${version} to TestFlight.`,
+    "app-store": `Uploaded Zami build ${version} to App Store Connect for App Store submission.`,
+    export: `Exported the ${variant} build ${version}.`,
+  };
+  appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${summary[destination]}\n`);
 }

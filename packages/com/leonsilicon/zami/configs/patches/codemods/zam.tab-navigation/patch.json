@@ -7,7 +7,6 @@
     { "path": "src/lib/components/layout/NotificationsPanel.svelte", "language": "html" },
     { "path": "src/lib/components/layout/ProfileFooter.svelte", "language": "html" },
     { "path": "src/lib/components/layout/SpaceSidebar.svelte", "language": "html" },
-    { "path": "src/lib/components/layout/ThreadPanel.svelte", "language": "html" },
     { "path": "src/lib/components/settings/AccountSettings.svelte", "language": "html" },
     "src/lib/i18n/en.ts",
     "src/lib/i18n/locales/de.ts",

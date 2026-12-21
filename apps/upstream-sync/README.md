@@ -10,8 +10,9 @@ before advancing the submodule pin.
 The Worker uses the private Zami Upstream Dispatch GitHub App installed only on
 `leonsilicon/Zami` with Actions write permission. It requests an installation token for each dispatch.
 
-Deploy with `vpx wrangler deploy` from this directory after configuring these Worker
-secrets:
+Deploy with `vpx cf deploy` from this directory (after `vpx cf auth login`), which builds
+the Worker with Vite+ and the Cloudflare Vite plugin. `cloudflare.config.ts` declares these
+secrets, set from this directory with `vpx cf workers secrets update NAME --type secret_text`:
 
 - `GITHUB_WEBHOOK_SECRET` matches the secret on the fork's JSON `push` webhook.
 - `GITHUB_APP_CLIENT_ID` identifies the GitHub App.

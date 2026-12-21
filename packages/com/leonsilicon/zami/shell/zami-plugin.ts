@@ -11,6 +11,14 @@ function expoModules(): Record<string, NativeModule> {
   return (globalThis as { expo?: { modules?: Record<string, NativeModule> } }).expo?.modules ?? {};
 }
 
+/**
+ * `object[key]`, unless it's what every object has ("constructor"). (Not `Object.hasOwn`:
+ * an Expo module is a JSI host object, which has its functions without owning them.)
+ */
+function member<T>(object: Record<string, T> | undefined, key: string): T | undefined {
+  return key in Object.prototype ? undefined : object?.[key];
+}
+
 /** The functions of an Expo module: its own ones (not its event emitter's, or internals). */
 function functionNames(module: NativeModule): string[] {
   return Object.getOwnPropertyNames(module)
@@ -56,8 +64,8 @@ export function createZamiPlugin(): ShellPlugin {
         if (typeof name !== "string" || typeof method !== "string") {
           throw new PluginError("Must provide a module and a method");
         }
-        const module = expoModules()[name];
-        const fn = module?.[method];
+        const module = member(expoModules(), name);
+        const fn = member(module, method);
         if (typeof fn !== "function") {
           throw new PluginError(`The app has no native ${name}.${method}()`, "UNIMPLEMENTED");
         }
@@ -69,7 +77,7 @@ export function createZamiPlugin(): ShellPlugin {
         const { api, method } = options;
         const fn =
           typeof api === "string" && typeof method === "string"
-            ? REACT_NATIVE_APIS[api]?.[method]
+            ? member(member(REACT_NATIVE_APIS, api), method)
             : undefined;
         if (!fn) {
           throw new PluginError(

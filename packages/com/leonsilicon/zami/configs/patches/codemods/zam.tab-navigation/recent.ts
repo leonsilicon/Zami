@@ -2,12 +2,17 @@ import type { Change } from "#codemod";
 
 export const matrixChanges: Change[] = [
   [
+    '} from "./roomListCache";',
+    '} from "./roomListCache";\nimport { newestOf } from "@-/com.leonsilicon.zami.plugins/web";',
+    "import { newestOf }",
+  ],
+  [
     "export function getLatestTimelineEvent(room: Room): MatrixEvent | undefined {",
     `/** Recent messages from sync, including threads and rooms with push disabled. */
 export function getRecentRoomMessages(limit: number, ignored: ReadonlySet<string>) {
-    const candidates: { event: MatrixEvent; room: Room; id: string; sender: string; threadRootId: string | null }[] = [];
+    type Candidate = { event: MatrixEvent; room: Room; id: string; sender: string; threadRootId: string | null };
     const seen = new Set<string>();
-    function append(room: Room, events: MatrixEvent[]) {
+    function append(candidates: Candidate[], room: Room, events: MatrixEvent[]) {
         for (const event of events.slice(-limit)) {
             const id = event.getId();
             const sender = event.getSender();
@@ -22,19 +27,29 @@ export function getRecentRoomMessages(limit: number, ignored: ReadonlySet<string
             candidates.push({ event, room, id, sender, threadRootId: eventThreadRoot(event) });
         }
     }
-    for (const room of getRooms()) {
-        if (room.isSpaceRoom()) continue;
+    function messagesOf(room: Room): Candidate[] {
+        const candidates: Candidate[] = [];
         let remaining = limit;
         for (const timeline of liveTimelineChain(room).reverse()) {
             const events = timeline.getEvents();
-            append(room, events.slice(-remaining));
+            append(candidates, room, events.slice(-remaining));
             remaining -= events.length;
             if (remaining <= 0) break;
         }
-        for (const thread of room.getThreads()) append(room, thread.events);
+        for (const thread of room.getThreads()) append(candidates, room, thread.events);
+        return candidates;
     }
+    const lastTs = (events: MatrixEvent[]) => events.at(-1)?.getTs() ?? 0;
 
-    const recent = candidates.sort((a, b) => b.event.getTs() - a.event.getTs()).slice(0, limit);
+    // Only the rooms with something new enough are read: not an account's every room.
+    const recent = newestOf(getRooms().filter((room) => !room.isSpaceRoom()), limit, {
+        newest: (room) => Math.max(
+            lastTs(room.getLiveTimeline().getEvents()),
+            ...room.getThreads().map((thread) => lastTs(thread.events)),
+        ),
+        read: messagesOf,
+        time: ({ event }) => event.getTs(),
+    });
     decryptForDisplay(recent.map(({ event }) => event));
     const userId = matrixClient?.getUserId();
     return recent.map(({ event, room, id, sender, threadRootId }) => ({
@@ -163,17 +178,24 @@ export const notificationsChanges: Change[] = [
   ],
   [
     `    function jump(roomId: string, eventId: string) {
-        navigateToRoom(roomId);
-        onJumpTo(roomId, eventId);
+        // Queued like a notification tap: MessageArea runs it once its room
+        // is this one. Calling onJumpTo straight after the room switch ran it
+        // against the room still on screen, so a mention elsewhere never
+        // jumped. A thread reply opens its thread (MessageArea.scrollToMessage).
+        if (eventId) navigateToRoom(roomId, eventId);
+        else {
+            navigateToRoom(roomId);
+            onJumpTo(roomId, eventId);
+        }
         onClose();
     }`,
     `    function jump(item: DisplayItem) {
-        if (recentMessages) {
-            navigateToRoom(item.roomId, item.eventId, item.threadRootId ?? undefined);
-            return;
+        const { roomId, eventId, threadRootId } = item;
+        if (eventId) navigateToRoom(roomId, eventId, threadRootId ?? undefined);
+        else {
+            navigateToRoom(roomId);
+            onJumpTo?.(roomId, eventId);
         }
-        navigateToRoom(item.roomId);
-        onJumpTo?.(item.roomId, item.eventId);
         onClose?.();
     }`,
     "function jump(item: DisplayItem)",

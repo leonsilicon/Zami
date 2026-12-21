@@ -13,6 +13,7 @@ import {
   readHome,
   writeHome,
   zamScopedKey,
+  ZAM_HOME_SECTION_KEY,
   ZAM_HOME_SPACE,
   ZAM_LAST_ROOMS_KEY,
   ZAM_LAST_SPACE_KEY,
@@ -72,9 +73,11 @@ test("the homes of accounts that signed out go", () => {
 test("landing on a home keeps the other spaces' last rooms", () => {
   const roomsKey = zamScopedKey(ZAM_LAST_ROOMS_KEY, ALICE);
   const spaceKey = zamScopedKey(ZAM_LAST_SPACE_KEY, ALICE);
+  const sectionKey = zamScopedKey(ZAM_HOME_SECTION_KEY, ALICE);
   const { storage, values } = memoryStorage({
     [roomsKey]: JSON.stringify({ [ZAM_HOME_SPACE]: "!old:example.org", "!space": "!kept" }),
     [spaceKey]: "!space",
+    [sectionKey]: "dms",
   });
   const home = writeHome(storage, ALICE, "leon", { roomId: "!today:example.org" });
   landOnHome(storage, ALICE, home);
@@ -82,8 +85,9 @@ test("landing on a home keeps the other spaces' last rooms", () => {
     [ZAM_HOME_SPACE]: "!today:example.org",
     "!space": "!kept",
   });
-  // Zam's Home is "no last space".
+  // Zam's Home is "no last space", and a split Home opens on its Rooms section.
   assert.equal(values.has(spaceKey), false);
+  assert.equal(values.has(sectionKey), false);
 
   const inSpace = writeHome(storage, ALICE, "leon", { roomId: "!r", spaceId: "!work" });
   landOnHome(storage, ALICE, inSpace);
@@ -94,13 +98,27 @@ test("landing on a home keeps the other spaces' last rooms", () => {
 test("Zam still keeps its last place where landOnHome writes it", () => {
   const source = (path: string) => readFileSync(join(zamDir(import.meta.dirname), path), "utf8");
   const rooms = source("src/lib/stores/rooms.svelte.ts");
+  const homeLastRoom = source("src/lib/utils/homeLastRoom.ts");
+  const code = (text: string) => text.replace(/\s+/g, " ");
   assert.ok(rooms.includes(`const STORAGE_KEY = "${ZAM_LAST_ROOMS_KEY}";`));
   assert.ok(rooms.includes(`const SPACE_KEY = "${ZAM_LAST_SPACE_KEY}";`));
-  assert.ok(rooms.includes(`const HOME_KEY = "${ZAM_HOME_SPACE}";`));
-  // The last room of a space is under the space's id, Home's under HOME_KEY; no stored
+  assert.ok(rooms.includes(`const HOME_SECTION_KEY = "${ZAM_HOME_SECTION_KEY}";`));
+  assert.ok(homeLastRoom.includes(`export const HOME_KEY = "${ZAM_HOME_SPACE}";`));
+  // The last room of a space is under the space's id; Home's under HOME_KEY, unless Home is
+  // split and shows Direct messages, which no stored section means it doesn't. No stored
   // space means Home.
-  assert.ok(rooms.includes("map[spaceId ?? HOME_KEY] = roomId;"));
-  assert.ok(rooms.includes("return getLastRoom(readScoped(SPACE_KEY, userId), userId);"));
+  assert.ok(homeLastRoom.includes("if (spaceId !== null) return spaceId;"));
+  assert.ok(
+    homeLastRoom.includes('return splitOn && section === "dms" ? HOME_DMS_KEY : HOME_KEY;'),
+  );
+  assert.ok(
+    rooms.includes('return readScoped(HOME_SECTION_KEY, userId) === "dms" ? "dms" : "rooms";'),
+  );
+  assert.ok(
+    code(rooms).includes(
+      "return getLastRoom( readScoped(SPACE_KEY, userId), userId, loadHomeSection(userId), );",
+    ),
+  );
   assert.ok(rooms.includes("removeScoped(SPACE_KEY, auth.userId);"));
   const scoped = source("src/lib/utils/scopedStorage.ts");
   assert.ok(scoped.includes("return userId ? `${base}:${userId}` : base;"));

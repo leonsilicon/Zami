@@ -1,7 +1,8 @@
 import ExpoModulesCore
 
 /// Serves Zam's web app (the app bundle's `zami-web/`) to the app's WebView at
-/// zami://localhost: see ZamiWebApp.
+/// zami://localhost (see ZamiWebApp), and keeps the picture a launch opens on (see
+/// ZamiLaunchSnapshot).
 public class ZamiShellModule: Module {
   public func definition() -> ModuleDefinition {
     Name("ZamiShell")
@@ -14,9 +15,31 @@ public class ZamiShellModule: Module {
       ZamiWebApp.shared.root == nil ? nil : "\(ZamiWebApp.scheme)://\(ZamiWebApp.host)/"
     }
 
-    Function("setStartScript") { (script: String) in
+    Function("setScripts") { (start: String, launch: String) in
       ZamiWebApp.shared.install()
-      ZamiWebApp.shared.startScript = script
+      ZamiWebApp.shared.scripts = .init(start: Data(start.utf8), launch: Data(launch.utf8))
     }
+
+    // The page a launch opens on: see ZamiLaunchPage.
+    AsyncFunction("setLaunchPage") { (page: String?) in
+      try ZamiLaunchPage.shared.write(page)
+    }
+
+    Function("launchPage") { () -> String? in
+      ZamiLaunchPage.shared.read().flatMap { String(data: $0, encoding: .utf8) }
+    }
+
+    // The picture a launch shows until the web view has painted: see ZamiLaunchSnapshot.
+    AsyncFunction("saveLaunchSnapshot") { (view: ZamiLaunchView) -> Bool in
+      ZamiLaunchSnapshot.shared.save(view)
+    }.runOnQueue(.main)
+
+    AsyncFunction("clearLaunchSnapshot") {
+      ZamiLaunchSnapshot.shared.clear()
+    }.runOnQueue(.main)
+
+    AsyncFunction("hideLaunchSnapshot") {
+      ZamiLaunchSnapshot.shared.hide()
+    }.runOnQueue(.main)
   }
 }

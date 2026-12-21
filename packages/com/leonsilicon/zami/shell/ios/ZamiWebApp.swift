@@ -10,15 +10,29 @@ import WebKit
 /// react-native-webview posts `RNCWebViewWillCreateWebView` with each web view's
 /// configuration (patches/react-native-webview), and this registers itself as the scheme's
 /// handler there. Paths that aren't files get index.html, as SvelteKit's static adapter
-/// expects, and every HTML page loads `/__zami/start.js` (the shell's bootstrap) before its
-/// own scripts.
+/// expects, and every HTML page loads two scripts before its own: `/__zami/start.js` (the
+/// shell's bootstrap) and `/__zami/launch.js` (the launch frame, called with the page the
+/// app last saved: see ZamiLaunchPage).
+///
+/// Any frame in the web view can load a script from here, whatever its origin: a room's widget
+/// too. The launch page holds names and messages, so launch.js has it only for the page it
+/// was linked from: each page gets a ticket of its own in the link, good for one request.
 final class ZamiWebApp: NSObject, WKURLSchemeHandler {
   static let shared = ZamiWebApp()
   static let scheme = "zami"
   static let host = "localhost"
   static let startScriptPath = "/__zami/start.js"
+  static let launchScriptPath = "/__zami/launch.js"
   private static let willCreateWebView = Notification.Name("RNCWebViewWillCreateWebView")
-  private static let startScriptTag = "<script src=\"\(startScriptPath)\"></script>"
+  /// Pages that haven't asked for their launch page yet: more than are ever loading at once.
+  private static let maxTickets = 4
+
+  /// What the app's pages run before their own code: the bootstrap, and the function that
+  /// draws a launch page.
+  struct Scripts {
+    let start: Data
+    let launch: Data
+  }
 
   /// The bundled app's directory, if the app has one.
   let root: URL? = {
@@ -28,10 +42,26 @@ final class ZamiWebApp: NSObject, WKURLSchemeHandler {
   }()
 
   private let lock = NSLock()
-  private var _startScript: String?
-  var startScript: String? {
-    get { lock.withLock { _startScript } }
-    set { lock.withLock { _startScript = newValue } }
+  private var _scripts: Scripts?
+  var scripts: Scripts? {
+    get { lock.withLock { _scripts } }
+    set { lock.withLock { _scripts = newValue } }
+  }
+
+  private var _tickets: [String] = []
+
+  private func issueTicket() -> String {
+    let ticket = UUID().uuidString
+    lock.withLock { _tickets = (_tickets + [ticket]).suffix(Self.maxTickets) }
+    return ticket
+  }
+
+  private func redeem(_ ticket: String?) -> Bool {
+    lock.withLock {
+      guard let ticket, let index = _tickets.firstIndex(of: ticket) else { return false }
+      _tickets.remove(at: index)
+      return true
+    }
   }
 
   private var installed = false
@@ -81,8 +111,15 @@ final class ZamiWebApp: NSObject, WKURLSchemeHandler {
   private func respond(to request: URLRequest) -> Response {
     let url = request.url ?? URL(string: "\(Self.scheme)://\(Self.host)/")!
     let path = url.path.isEmpty ? "/" : url.path
-    if path == Self.startScriptPath {
-      return Self.response(url, status: 200, type: "text/javascript; charset=utf-8", body: Data((startScript ?? "").utf8))
+    if path == Self.startScriptPath || path == Self.launchScriptPath {
+      let body = scripts.map { scripts in
+        path == Self.startScriptPath
+          ? scripts.start
+          : Self.launchScript(scripts.launch, page: redeem(url.query) ? ZamiLaunchPage.shared.read() : nil)
+      }
+      return Self.response(
+        url, status: 200, type: "text/javascript; charset=utf-8", body: body ?? Data(),
+        headers: ["Cache-Control": "no-store"])
     }
     guard let root, let file = resolve(path, in: root, accept: request.value(forHTTPHeaderField: "Accept")) else {
       return Self.response(url, status: 404, type: "text/plain; charset=utf-8", body: Data("Not found".utf8))
@@ -91,10 +128,12 @@ final class ZamiWebApp: NSObject, WKURLSchemeHandler {
       return Self.response(url, status: 500, type: "text/plain; charset=utf-8", body: Data("Unreadable".utf8))
     }
     let type = Self.contentType(file)
-    if type.hasPrefix("text/html"), startScript != nil, let html = String(data: data, encoding: .utf8) {
-      data = Data(Self.withStartScript(html).utf8)
-    }
     var headers = ["Cache-Control": path.hasPrefix("/_app/immutable/") ? "max-age=31536000, immutable" : "no-cache"]
+    if type.hasPrefix("text/html"), scripts != nil, let html = String(data: data, encoding: .utf8) {
+      data = Data(Self.withScripts(html, ticket: issueTicket()).utf8)
+      // (Its ticket is good once.)
+      headers["Cache-Control"] = "no-store"
+    }
     if let range = request.value(forHTTPHeaderField: "Range"), let (start, end) = Self.byteRange(range, size: data.count) {
       headers["Content-Range"] = "bytes \(start)-\(end)/\(data.count)"
       return Self.response(url, status: 206, type: type, body: data.subdata(in: start..<(end + 1)), headers: headers)
@@ -120,11 +159,25 @@ final class ZamiWebApp: NSObject, WKURLSchemeHandler {
     return nil
   }
 
-  static func withStartScript(_ html: String) -> String {
+  static func withScripts(_ html: String, ticket: String) -> String {
+    let scriptTags =
+      "<script src=\"\(startScriptPath)\"></script><script src=\"\(launchScriptPath)?\(ticket)\"></script>"
     if let head = html.range(of: "<head>", options: .caseInsensitive) {
-      return html.replacingCharacters(in: head, with: html[head] + startScriptTag)
+      return html.replacingCharacters(in: head, with: html[head] + scriptTags)
     }
-    return startScriptTag + html
+    return scriptTags + html
+  }
+
+  /// `launch` called with a launch page, or with null. JSON is a JavaScript expression, so it
+  /// goes in as it is.
+  private static func launchScript(_ launch: Data, page: Data?) -> Data {
+    let page = page ?? Data("null".utf8)
+    var script = Data(capacity: launch.count + page.count + 3)
+    script.append(launch)
+    script.append(contentsOf: "(".utf8)
+    script.append(page)
+    script.append(contentsOf: ");".utf8)
+    return script
   }
 
   /// `bytes=start-end`, `bytes=start-` or `bytes=-suffix`, within `size`.

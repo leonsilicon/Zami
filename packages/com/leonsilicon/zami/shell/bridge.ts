@@ -31,7 +31,13 @@ export interface PluginEvents {
   listenerCount(eventName: string): number;
 }
 
-export type PluginMethod = (options: Record<string, unknown>) => unknown;
+/** Where a call comes from. */
+export interface CallContext {
+  /** The document that made it (protocol.ts). */
+  document: string;
+}
+
+export type PluginMethod = (options: Record<string, unknown>, context: CallContext) => unknown;
 
 export interface ShellPlugin {
   /** The name Zam registers it under (`registerPlugin("App")`). */
@@ -64,7 +70,13 @@ function callError(error: unknown): CallError {
   return { message: String(error) };
 }
 
+/**
+ * The page's side of the bridge is one document at a time: its listeners go with it, and
+ * what a call answers after its document has gone is dropped.
+ */
 export class Bridge {
+  /** The document the bridge talks to; null while there is none. */
+  #document: string | null = null;
   readonly #plugins = new Map<string, ShellPlugin>();
   /** Plugin → event → the page's listener callbacks. */
   readonly #listeners = new Map<string, Map<string, Set<string>>>();
@@ -101,9 +113,17 @@ export class Bridge {
     };
   }
 
-  /** The page loaded again: its listeners went with the old document. */
-  reset(): void {
+  /** Talks to `document` from now on. What an earlier one listened to went with it. */
+  connect(document: string): void {
+    if (document === this.#document) return;
     this.#listeners.clear();
+    this.#document = document;
+  }
+
+  /** The document is gone and there's no other yet: events that can wait do, for the next. */
+  disconnect(): void {
+    this.#listeners.clear();
+    this.#document = null;
   }
 
   /** Sends an event to the page's listeners for `eventName` on `pluginId`. */
@@ -126,11 +146,14 @@ export class Bridge {
     return this.#listeners.get(pluginId)?.get(eventName)?.size ?? 0;
   }
 
-  /** Runs one of the page's calls and sends its result. */
-  async call(call: CapacitorCall): Promise<void> {
+  /** Runs one of the calls of `document` (the one that's connected) and sends its result. */
+  async call(document: string, call: CapacitorCall): Promise<void> {
+    const reply = (success: boolean, data?: unknown, error?: CallError): void => {
+      if (document === this.#document) this.#reply(call, success, data, error);
+    };
     const plugin = this.#plugins.get(call.pluginId);
     if (!plugin) {
-      this.#reply(call, false, undefined, {
+      reply(false, undefined, {
         message: `"${call.pluginId}" plugin is not implemented here`,
         code: "UNIMPLEMENTED",
       });
@@ -145,26 +168,29 @@ export class Bridge {
         if (typeof eventName === "string" && typeof callbackId === "string") {
           this.#listeners.get(call.pluginId)?.get(eventName)?.delete(callbackId);
         }
-        this.#reply(call, true);
+        reply(true);
         return;
       }
       case "removeAllListeners":
         this.#listeners.delete(call.pluginId);
-        this.#reply(call, true);
+        reply(true);
         return;
     }
-    const method = plugin.methods[call.methodName];
+    // (Its own: a name such as "constructor" isn't one of the plugin's methods.)
+    const method = Object.hasOwn(plugin.methods, call.methodName)
+      ? plugin.methods[call.methodName]
+      : undefined;
     if (!method) {
-      this.#reply(call, false, undefined, {
+      reply(false, undefined, {
         message: `"${call.pluginId}.${call.methodName}()" is not implemented here`,
         code: "UNIMPLEMENTED",
       });
       return;
     }
     try {
-      this.#reply(call, true, await method(call.options));
+      reply(true, await method(call.options, { document }));
     } catch (error) {
-      this.#reply(call, false, undefined, callError(error));
+      reply(false, undefined, callError(error));
     }
   }
 

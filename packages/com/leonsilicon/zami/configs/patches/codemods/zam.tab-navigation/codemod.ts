@@ -1,7 +1,7 @@
 import type { SgRoot } from "@codemod.com/jssg-types/main";
 import { editNodes } from "@-/com.leonsilicon.zami.configs.patches.codemods";
 import { matrixChanges, notificationsChanges } from "#recent";
-import { messageAreaChanges, roomsChanges, threadChanges } from "#rooms";
+import { messageAreaChanges, roomsChanges } from "#rooms";
 import { footerChanges, profileChanges, settingsChanges } from "#settings";
 import { shellChanges } from "#shell";
 import { spaceChanges } from "#spaces";
@@ -16,7 +16,6 @@ const changes: Record<string, Change[]> = {
   "MessageArea.svelte": messageAreaChanges,
   "NotificationsPanel.svelte": notificationsChanges,
   "SpaceSidebar.svelte": spaceChanges,
-  "ThreadPanel.svelte": threadChanges,
   "client.ts": matrixChanges,
   "rooms.svelte.ts": roomsChanges,
   "interface.svelte.ts": [

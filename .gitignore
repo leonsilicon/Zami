@@ -3,7 +3,9 @@ node_modules/
 *.log
 .env
 .env.local
-# Wrangler's local state.
+# The Workers' build output, generated types and local state (cf), and the cache the
+# Cloudflare Vite plugin keeps in .wrangler/.
+.cloudflare/
 .wrangler/
 # Native build output of Zami's Expo modules.
 packages/**/android/build/

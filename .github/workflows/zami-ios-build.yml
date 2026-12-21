@@ -1,0 +1,85 @@
+# The shared iOS archive and upload job. Staging goes to TestFlight as "(S) Zami".
+# Production goes to App Store Connect as "Zami" for manual App Store submission.
+#
+# Secrets: ASC_KEY_ID, ASC_ISSUER_ID and ASC_KEY_P8 (an App Store Connect API key and its
+# .p8 contents), and IOS_DIST_CERT_P12 (base64) with IOS_DIST_CERT_PASSWORD: one of team
+# M76P5G9HXK's distribution certificates, the one EAS stores as 594A6U353R.
+name: Zami iOS build
+
+on:
+  workflow_call:
+    inputs:
+      variant:
+        description: The app to build, "staging" or "production".
+        required: true
+        type: string
+      ref:
+        description: The commit to build. Defaults to the one that triggered the run.
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  ios:
+    name: iOS ${{ inputs.variant }} → ${{ inputs.variant == 'staging' && 'TestFlight' || 'App Store Connect' }}
+    runs-on: xcode-27
+    timeout-minutes: 180
+    # One upload of each app at a time; a newer run replaces a waiting one, never a running one.
+    concurrency:
+      group: zami-ios-build-${{ inputs.variant }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          submodules: true
+      - uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1.7.0
+        with:
+          xcode-version: "27"
+      - uses: voidzero-dev/setup-vp@68f39c78aaf39be468cabd2afb09c162574c84af # v1.21.2
+        with:
+          node-version: "26"
+          run-install: true
+          cache: true
+      # Xcode reuses this bundle. Build it first so Vite has memory to itself.
+      - name: Build the App Store web bundle
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
+          VITE_ZAMI_APP_STORE: "true"
+        run: vpx _web build
+      - name: Put the distribution certificate in a keychain of its own
+        env:
+          P12: ${{ secrets.IOS_DIST_CERT_P12 }}
+          P12_PASSWORD: ${{ secrets.IOS_DIST_CERT_PASSWORD }}
+        run: |
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          password="$(openssl rand -hex 24)"
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          printf '%s' "$P12" | base64 --decode > "$RUNNER_TEMP/dist.p12"
+          security import "$RUNNER_TEMP/dist.p12" -k "$keychain" -P "$P12_PASSWORD" -T /usr/bin/codesign -T /usr/bin/security
+          rm "$RUNNER_TEMP/dist.p12"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain" > /dev/null
+          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+          security find-identity -v -p codesigning
+      - name: Disk before the build
+        run: df -h /
+      - name: Build and upload to ${{ inputs.variant == 'staging' && 'TestFlight' || 'App Store Connect' }}
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          VARIANT: ${{ inputs.variant }}
+        run: |
+          case "$VARIANT" in
+            staging) vpx _testflight ;;
+            production) vpx _testflight --app-store ;;
+            *) echo "Unknown variant: $VARIANT" >&2; exit 1 ;;
+          esac
+      - name: Remove the keychain
+        if: always()
+        run: security delete-keychain "$RUNNER_TEMP/signing.keychain-db" || true

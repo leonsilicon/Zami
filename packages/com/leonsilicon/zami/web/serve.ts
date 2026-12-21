@@ -2,9 +2,10 @@
 // from this machine instead of their bundle (EXPO_PUBLIC_ZAMI_WEB_URL): no native rebuild
 // to try a new build. Paths that aren't files get index.html, as SvelteKit's static
 // adapter expects (`fallback: "index.html"`).
-import { createReadStream, existsSync, statSync } from "node:fs";
+import { createReadStream, statSync } from "node:fs";
 import { createServer, type Server } from "node:http";
-import { extname, join, normalize, resolve } from "node:path";
+import { extname, join, resolve, sep } from "node:path";
+import { pipeline } from "node:stream";
 
 const CONTENT_TYPES: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
@@ -38,25 +39,44 @@ export function contentType(path: string): string {
   return CONTENT_TYPES[extname(path).toLowerCase()] ?? "application/octet-stream";
 }
 
+function isFile(path: string): boolean {
+  return statSync(path, { throwIfNoEntry: false })?.isFile() ?? false;
+}
+
+/** The file for a request's path in `root`; null for a path that isn't one. */
+export function fileFor(root: string, path: string): string | null {
+  let relative: string;
+  try {
+    relative = decodeURIComponent(path);
+  } catch {
+    return null;
+  }
+  if (relative.includes("\0")) return null;
+  const file = join(root, relative);
+  const inside = file === root || file === root + sep || file.startsWith(root + sep);
+  const candidates = inside ? [file, join(file, "index.html")] : [];
+  return candidates.find(isFile) ?? join(root, "index.html");
+}
+
 /** Serves `dir` on `host:port` until the returned server is closed. */
 export function serveWeb(dir: string, port: number, host = "127.0.0.1"): Promise<Server> {
   const root = resolve(dir);
   const server = createServer((request, response) => {
-    const url = new URL(request.url ?? "/", "http://localhost");
-    const relative = normalize(decodeURIComponent(url.pathname)).replace(/^([/\\])+/, "");
-    let file = join(root, relative);
-    if (!file.startsWith(root) || !existsSync(file) || statSync(file).isDirectory()) {
-      const index = join(file, "index.html");
-      file =
-        file.startsWith(root) && existsSync(index) && statSync(index).isFile()
-          ? index
-          : join(root, "index.html");
+    const file = fileFor(root, (request.url ?? "/").replace(/[?#].*$/s, ""));
+    if (file === null) {
+      response.writeHead(400, { "Content-Type": "text/plain; charset=utf-8" }).end("Bad request");
+      return;
     }
     response.writeHead(200, {
       "Content-Type": contentType(file),
       "Cache-Control": "no-cache",
     });
-    createReadStream(file).pipe(response);
+    if (request.method === "HEAD") {
+      response.end();
+      return;
+    }
+    // (A page that goes away mid-file, or a file a new build replaces, ends this answer.)
+    pipeline(createReadStream(file), response, () => {});
   });
   return new Promise((resolvePromise, reject) => {
     server.once("error", reject);

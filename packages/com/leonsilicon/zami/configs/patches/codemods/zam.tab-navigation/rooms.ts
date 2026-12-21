@@ -40,100 +40,13 @@ export const roomsChanges: Change[] = [
 
 export const messageAreaChanges: Change[] = [
   [
-    "    let threadRootId = $state<string | null>(null);",
-    "    let threadRootId = $state<string | null>(null);\n    let threadJumpId = $state<string | undefined>();",
-    "let threadJumpId = $state",
-  ],
-  [
-    "    function openThread(rootEventId: string) {\n        threadRootId = rootEventId;",
-    "    function openThread(rootEventId: string, eventId?: string) {\n        threadRootId = rootEventId;\n        threadJumpId = eventId;",
-    "function openThread(rootEventId: string, eventId?: string)",
-  ],
-  [
     "            void scrollToMessage(jump.eventId);",
-    "            if (jump.threadRootId) openThread(jump.threadRootId, jump.eventId);\n            else void scrollToMessage(jump.eventId);",
-    "if (jump.threadRootId) openThread",
-  ],
-  ...[
-    ["                        ", "fullscreen\n                    />"],
-    ["                        ", "fullscreen\n                        onToggleFullscreen"],
-    ["                    ", "onToggleFullscreen"],
-  ].map(([indent, following]): Change => [
-    `${indent}rootEventId={threadRootId}\n${indent}onClose={closeThread}\n${indent}${following}`,
-    `${indent}rootEventId={threadRootId}\n${indent}jumpEventId={threadJumpId}\n${indent}onClose={closeThread}\n${indent}${following}`,
-    `${indent}rootEventId={threadRootId}\n${indent}jumpEventId={threadJumpId}\n${indent}onClose={closeThread}\n${indent}${following}`,
-  ]),
-];
-
-export const threadChanges: Change[] = [
-  [
-    "        rootEventId: string;\n        onClose",
-    "        rootEventId: string;\n        jumpEventId?: string;\n        onClose",
-    "jumpEventId?: string;",
-  ],
-  [
-    "        rootEventId,\n        onClose,",
-    "        rootEventId,\n        jumpEventId,\n        onClose,",
-    "        jumpEventId,\n        onClose,",
-  ],
-  [
-    "        getThreadMessages,",
-    "        getThreadMessages,\n        getEventThreadRootId,\n        fetchEventById,",
-    "        getEventThreadRootId,",
-  ],
-  [
-    "    // Re-read thread messages whenever tick changes",
-    `    // A synced reply can be discoverable in the room before the SDK has
-    // finished populating the thread's own timeline. Keep the jump target
-    // visible in that window, then let the timeline take over.
-    let jumpedReply = $state<MatrixEvent | null>(null);
-    $effect(() => {
-        const target = jumpEventId;
-        const currentRoom = room;
-        const root = rootEventId;
-        jumpedReply = null;
-        if (!target || untrack(() => getThreadMessages(currentRoom, root).some((event) => event.getId() === target)))
-            return;
-        let current = true;
-        const accept = (event: MatrixEvent | null) => {
-            if (current && event?.getId() === target && !event.isRedacted() &&
-                getEventThreadRootId(event) === root) jumpedReply = event;
-        };
-        const cached = findEventById(currentRoom, target);
-        if (cached) accept(cached);
-        else void fetchEventById(currentRoom.roomId, target).then(accept);
-        return () => { current = false; };
-    });
-
-    // Re-read thread messages whenever tick changes`,
-    "let jumpedReply = $state",
-  ],
-  [
-    "        return getThreadMessages(room, rootEventId);",
-    `        const replies = getThreadMessages(room, rootEventId);
-        const target = jumpedReply;
-        if (!target || target.isRedacted() || target.getId() !== jumpEventId ||
-            replies.some((event) => event.getId() === target.getId())) return replies;
-        return [...replies, target].sort((a, b) => a.getTs() - b.getTs());`,
-    "const target = jumpedReply;",
-  ],
-  [
-    "    function shouldShowHeader(events: MatrixEvent[], index: number): boolean {",
-    `    let lastJumpedReply: string | undefined;
-    $effect(() => {
-        const target = jumpEventId;
-        const container = scrollEl;
-        if (!target || !container || lastJumpedReply === target ||
-            !messages.some((event) => event.getId() === target)) return;
-        void tick().then(() => {
-            if (jumpEventId === target && scrollEl === container) {
-                lastJumpedReply = target;
-                jumpToReply(target);
-            }
-        });
-    });
-
-    function shouldShowHeader(events: MatrixEvent[], index: number): boolean {`,
-    "const target = jumpEventId;",
+    `            if (jump.threadRootId) {
+                openThread(jump.threadRootId);
+                threadJumpEventId = jump.eventId;
+            } else {
+                void scrollToMessage(jump.eventId);
+            }`,
+    "openThread(jump.threadRootId);",
   ],
 ];

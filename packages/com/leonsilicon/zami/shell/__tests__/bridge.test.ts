@@ -7,15 +7,49 @@ import { runInContext, createContext, type Context } from "node:vm";
 import { test } from "vite-plus/test";
 import { bootstrapScript } from "#bootstrap";
 import { Bridge, PluginError, resultScript, type PluginEvents, type ShellPlugin } from "#bridge";
-import { parsePageMessage } from "#protocol";
+import { PageReceiver, type PageHandlers } from "#page-receiver";
+import { parsePageMessage, type PageEnvelope } from "#protocol";
+
+const ORIGIN = "zami://localhost";
+const noop = () => {};
+const HANDLERS: PageHandlers = {
+  documentChanged: noop,
+  theme: noop,
+  bottomInset: noop,
+  roomInView: noop,
+  debug: noop,
+  launchPage: noop,
+  launchView: noop,
+  launchDrawn: noop,
+  launchUndrawn: noop,
+};
 
 const capacitorCore = readFileSync(
   createRequire(import.meta.url).resolve("@capacitor/core/dist/index.cjs.js"),
   "utf8",
 );
 
+/** The shell's side of the messages, which outlives the pages it talks to. */
+class Host {
+  /** The page the web view shows, which the bridge's scripts run in. */
+  context: Context | null = null;
+  readonly bridge: Bridge;
+  readonly receiver: PageReceiver;
+  constructor(plugins: ShellPlugin[], handlers: Partial<PageHandlers> = {}) {
+    this.bridge = new Bridge(plugins, (result) => {
+      if (this.context) runInContext(resultScript(result), this.context);
+    });
+    this.receiver = new PageReceiver({
+      origin: ORIGIN,
+      bridge: this.bridge,
+      handlers: { ...HANDLERS, ...handlers },
+    });
+  }
+}
+
 interface Page {
   context: Context;
+  host: Host;
   bridge: Bridge;
   /** Runs page code, with Capacitor's `registerPlugin` in scope. */
   run<T>(code: string): Promise<T>;
@@ -24,7 +58,9 @@ interface Page {
   posted: string[];
 }
 
-function loadPage(plugins: ShellPlugin[], platform = "ios"): Page {
+function loadPage(from: ShellPlugin[] | Host, platform = "ios"): Page {
+  const host = Array.isArray(from) ? new Host(from) : from;
+  const { bridge } = host;
   const posted: string[] = [];
   const queue: string[] = [];
   const window: Record<string, unknown> = {
@@ -39,7 +75,7 @@ function loadPage(plugins: ShellPlugin[], platform = "ios"): Page {
   window.window = window;
   window.globalThis = window;
   const context = createContext(window);
-  const bridge = new Bridge(plugins, (result) => runInContext(resultScript(result), context));
+  host.context = context;
   runInContext(
     bootstrapScript({ platform, appId: "com.leonsilicon.zami", headers: bridge.headers }),
     context,
@@ -54,14 +90,12 @@ function loadPage(plugins: ShellPlugin[], platform = "ios"): Page {
   async function settle(): Promise<void> {
     for (let round = 0; round < 20; round++) {
       await new Promise((resolve) => setTimeout(resolve, 0));
-      while (queue.length > 0) {
-        const message = parsePageMessage(queue.shift()!);
-        if (message?.type === "capacitor") await bridge.call(message);
-      }
+      while (queue.length > 0) host.receiver.receive(queue.shift()!, `${ORIGIN}/`);
     }
   }
   return {
     context,
+    host,
     bridge,
     posted,
     settle,
@@ -169,10 +203,155 @@ test("listeners get events until removed, and a retained event waits for the fir
   stop();
 });
 
-test("a reload drops the old page's listeners", async () => {
+/** The number of callbacks the page keeps, seen through what its `fromNative` would find. */
+const LISTEN = `
+  globalThis.heard = [];
+  globalThis.App = registerPlugin("App");
+  globalThis.handle = await App.addListener("backButton", (event) => heard.push(event));
+`;
+
+test("a new document ends the last one's listeners", async () => {
+  const host = new Host([{ name: "App", methods: {} }]);
+  const old = loadPage(host);
+  await old.run(LISTEN);
+  assert.equal(host.bridge.listenerCount("App", "backButton"), 1);
+  const next = loadPage(host);
+  await next.run('await registerPlugin("App").addListener("pause", () => {});');
+  assert.equal(host.bridge.listenerCount("App", "backButton"), 0);
+  assert.equal(host.bridge.listenerCount("App", "pause"), 1);
+});
+
+test("an answer to a document that's gone never reaches the next one", async () => {
+  const answers: ((value: unknown) => void)[] = [];
+  const host = new Host([
+    {
+      name: "Preferences",
+      methods: { get: () => new Promise((resolve) => answers.push(resolve)) },
+    },
+  ]);
+  const ask = (name: string) => `
+    globalThis.answer = "none yet";
+    void registerPlugin("Preferences").get({ key: ${JSON.stringify(name)} }).then((value) => {
+      globalThis.answer = value.value;
+    });
+  `;
+  const old = loadPage(host);
+  await old.run(ask("old"));
+  const next = loadPage(host);
+  await next.run(ask("new"));
+  assert.equal(answers.length, 2);
+  // Each is its document's first call: only the document tells them apart.
+  answers[0]!({ value: "the old page's" });
+  await next.settle();
+  assert.equal(await next.run("return answer;"), "none yet");
+  answers[1]!({ value: "the new page's" });
+  await next.settle();
+  assert.equal(await next.run("return answer;"), "the new page's");
+});
+
+test("a late message of a document that has ended is dropped", async () => {
+  const host = new Host([{ name: "App", methods: {} }]);
+  const old = loadPage(host);
+  await old.run(LISTEN);
+  const late = old.posted.at(-1)!;
+  const next = loadPage(host);
+  await next.run(LISTEN);
+  host.receiver.receive(late, `${ORIGIN}/`);
+  await next.settle();
+  assert.equal(host.bridge.listenerCount("App", "backButton"), 1);
+  host.bridge.emit("App", "backButton", { canGoBack: true });
+  assert.deepEqual(await next.run("return heard;"), [{ canGoBack: true }]);
+});
+
+test("while there's no document, an event that can wait does", async () => {
+  const host = new Host([{ name: "App", methods: {} }]);
+  const old = loadPage(host);
+  await old.run(LISTEN);
+  // (The web view's process has gone.)
+  host.receiver.end();
+  host.bridge.emit("App", "backButton", "tap", { retain: true });
+  const next = loadPage(host);
+  await next.run(LISTEN);
+  assert.deepEqual(await next.run("return heard;"), ["tap"]);
+});
+
+test("only the app's own pages are heard", async () => {
+  const calls: unknown[] = [];
+  const pages: unknown[] = [];
+  const host = new Host(
+    [{ name: "Preferences", methods: { clear: () => void calls.push("clear") } }],
+    { launchPage: ({ page }) => pages.push(page) },
+  );
+  const envelope = (message: object): string =>
+    JSON.stringify({ document: "forged", message } satisfies { document: string; message: object });
+  const messages = [
+    envelope({
+      type: "capacitor",
+      callbackId: "1",
+      pluginId: "Preferences",
+      methodName: "clear",
+      options: {},
+    }),
+    envelope({ type: "zami", event: "launchPage", page: '{"html":"<b>not the app</b>"}' }),
+  ];
+  for (const url of ["https://widget.example/", "null", "", "about:srcdoc", "zami://other/"]) {
+    for (const message of messages) host.receiver.receive(message, url);
+  }
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.deepEqual([calls, pages], [[], []]);
+  for (const message of messages) host.receiver.receive(message, "zami://localhost/app?x=1");
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.deepEqual([calls.length, pages.length], [1, 1]);
+});
+
+test("a listener that's removed leaves nothing behind in the page", async () => {
   const page = loadPage([{ name: "App", methods: {} }]);
-  await page.run('await registerPlugin("App").addListener("backButton", () => {});');
-  assert.equal(page.bridge.listenerCount("App", "backButton"), 1);
-  page.bridge.reset();
-  assert.equal(page.bridge.listenerCount("App", "backButton"), 0);
+  await page.run(LISTEN);
+  const add = parsePageMessage(page.posted.at(-1)!) as PageEnvelope & {
+    message: { callbackId: string };
+  };
+  // What a late event for it would do.
+  const deliver = () =>
+    runInContext(
+      resultScript({
+        callbackId: add.message.callbackId,
+        pluginId: "App",
+        methodName: "addListener",
+        success: true,
+        save: true,
+        data: "event",
+      }),
+      page.context,
+    );
+  deliver();
+  await page.run("await handle.remove();");
+  deliver();
+  assert.deepEqual(await page.run("return heard;"), ["event"]);
+
+  await page.run(LISTEN);
+  await page.run("await App.removeAllListeners();");
+  page.bridge.emit("App", "backButton", "late");
+  assert.deepEqual(await page.run("return heard;"), []);
+});
+
+test("a method's name is only ever one the plugin has", async () => {
+  const page = loadPage([{ name: "App", methods: {} }]);
+  for (const method of ["constructor", "toString", "hasOwnProperty"]) {
+    const code = await page.run<string>(
+      `try { await Capacitor.nativePromise("App", "${method}", {}); } catch (e) { return e.code; }`,
+    );
+    assert.equal(code, "UNIMPLEMENTED", method);
+  }
+});
+
+test("a page the app embeds has no bridge, even one of the app's own", () => {
+  const window: Record<string, unknown> = { document: { readyState: "loading" } };
+  window.window = window;
+  window.parent = {};
+  runInContext(
+    bootstrapScript({ platform: "ios", appId: null, headers: [] }),
+    createContext(window),
+  );
+  assert.equal(window.Capacitor, undefined);
+  assert.equal(window.__zamiShell, undefined);
 });

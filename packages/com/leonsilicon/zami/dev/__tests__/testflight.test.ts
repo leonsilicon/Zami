@@ -8,6 +8,7 @@ import {
   ascToken,
   buildNumber,
   exportOptions,
+  runIosRelease,
   signReleaseManually,
   variantFromArgs,
   type ExportSigning,
@@ -137,14 +138,30 @@ describe("App Store Connect key", () => {
 });
 
 describe("variantFromArgs", () => {
-  test("builds the app Zami unless asked for another variant", () => {
-    expect(variantFromArgs([])).toBe("production");
-    expect(variantFromArgs(["--export-only"])).toBe("production");
+  test("defaults to staging for TestFlight and supports production for App Store builds", () => {
+    expect(variantFromArgs([])).toBe("staging");
+    expect(variantFromArgs(["--app-store"], "production")).toBe("production");
     expect(variantFromArgs(["--variant", "staging"])).toBe("staging");
   });
 
   test("refuses a variant the app doesn't have", () => {
     expect(() => variantFromArgs(["--variant", "beta"])).toThrow(/production, staging/);
     expect(() => variantFromArgs(["--variant"])).toThrow(/not undefined/);
+  });
+});
+
+describe("iOS upload routing", () => {
+  const key = { id: "K", issuer: "I", path: "/unused" };
+
+  test("rejects production TestFlight uploads before invoking Xcode", async () => {
+    await expect(
+      runIosRelease({ key, destination: "testflight", variant: "production" }),
+    ).rejects.toThrow(/only allowed for \(S\) Zami/);
+  });
+
+  test("rejects staging App Store uploads before invoking Xcode", async () => {
+    await expect(
+      runIosRelease({ key, destination: "app-store", variant: "staging" }),
+    ).rejects.toThrow(/require production Zami/);
   });
 });

@@ -1,9 +1,6 @@
 import type { Change } from "#codemod";
 
-const spaceSwitcher = `                    <SpaceSidebar
-                        onHomeClick={() => setActiveSpace(null)}
-                        onOpenSpaceSettings={openRoomSettings}
-                    />
+const spaceSwitcher = `                    <SpaceSidebar onOpenSpaceSettings={openRoomSettings} />
 `;
 
 const tabPages = `        </div>
@@ -15,10 +12,6 @@ const tabPages = `        </div>
             <main class="zami-tab-page" dir={uiDir}>
                 <header class="zami-tab-heading"><h2>{t("zami.servers")}</h2></header>
                 <SpaceSidebar
-                    onHomeClick={() => {
-                        setActiveSpace(null);
-                        selectZamiTab("home");
-                    }}
                     onOpenSpaceSettings={openRoomSettings}
                     onNavigate={() => selectZamiTab("home")}
                 />
@@ -26,7 +19,9 @@ const tabPages = `        </div>
         {:else if interfaceState.zamiTab === "settings"}
             <main class="zami-tab-page" dir={uiDir}>
                 {#if interfaceState.modal !== "app-settings"}
-                    <AppSettings bind:this={settingsPage} embedded onLogout={handleLogout} />
+                    {#await loadAppSettings() then { default: AppSettings }}
+                        <AppSettings bind:this={settingsPage} embedded onLogout={handleLogout} />
+                    {/await}
                 {/if}
             </main>
         {:else}
@@ -45,11 +40,23 @@ const tabPages = `        </div>
                 {#each zamiTabs as { id, label, icon: Icon } (id)}
                     <button
                         type="button"
+                        data-zami-tab={id}
                         aria-current={interfaceState.zamiTab === id ? "page" : undefined}
                         onclick={() => selectZamiTab(id)}
                     >
-                        <span class="zami-tab-icon"><Icon size={20} aria-hidden="true" /></span>
+                        <span class="zami-tab-icon">
+                            <Icon size={20} aria-hidden="true" />
+                            {#if id === "notifications" && unreadMentions > 0}
+                                <span class="zami-tab-badge" aria-hidden="true">{formatMentionBadge(unreadMentions)}</span>
+                            {/if}
+                        </span>
                         <span>{t(label)}</span>
+                        {#if id === "notifications" && unreadMentions > 0}
+                            <span class="sr-only">{t("roomHeaderOverflowMenu.badgeNotifications", {
+                                count: unreadMentions,
+                                badge: formatMentionBadge(unreadMentions),
+                            })}</span>
+                        {/if}
                     </button>
                 {/each}
             </div>
@@ -62,6 +69,9 @@ export const shellChanges: Change[] = [
     '    import SpaceSidebar from "$lib/components/layout/SpaceSidebar.svelte";',
     `    import { Bell, House, Layers3, Settings, UserRound } from "lucide-svelte";
     import type { MessageKey } from "$lib/i18n";
+    import { getRooms as joinedRooms, getRoomUnreadInfo as unreadInfoOf } from "$lib/matrix/client";
+    import { getLoudCount as loudCountOf } from "$lib/stores/notifications.svelte";
+    import { formatMentionBadge, mentionCount, sumMentionCounts } from "$lib/utils/mentionCounts";
     import NotificationsPanel from "$lib/components/layout/NotificationsPanel.svelte";
     import AccountSettings from "$lib/components/settings/AccountSettings.svelte";
     import SpaceSidebar from "$lib/components/layout/SpaceSidebar.svelte";`,
@@ -78,6 +88,16 @@ export const shellChanges: Change[] = [
         { id: "settings", label: "common.settings", icon: Settings },
         { id: "profile", label: "accountSettings.profile", icon: UserRound },
     ] satisfies { id: typeof interfaceState.zamiTab; label: MessageKey; icon: typeof House }[];
+    /** Mentions nobody has read yet, over every room, as the room list counts them. */
+    const unreadMentions = $derived.by(() => {
+        void roomsState.roomsTick;
+        void roomsState.unreadTick;
+        return sumMentionCounts(
+            joinedRooms()
+                .filter((room) => !room.isSpaceRoom())
+                .map((room) => mentionCount(unreadInfoOf(room).highlight, loudCountOf(room.roomId))),
+        );
+    });
     let settingsPage: { backToCategories: () => boolean } | undefined = $state();
 
     function selectZamiTab(tab: typeof interfaceState.zamiTab) {
@@ -102,9 +122,8 @@ export const shellChanges: Change[] = [
     'interfaceState.zamiTab !== "home" ||\n            isDragging',
   ],
   [
-    '        if (e.key === "Escape" && !e.shiftKey && dismissTopmost()) {',
-    `        if (e.key === "Escape" && !e.shiftKey &&
-            (dismissTopmost() || settingsPage?.backToCategories())) {`,
+    "            !document.fullscreenElement &&\n            dismissTopmost()\n        ) {",
+    "            !document.fullscreenElement &&\n            (dismissTopmost() || settingsPage?.backToCategories())\n        ) {",
     "(dismissTopmost() || settingsPage?.backToCategories())",
   ],
   [
@@ -118,13 +137,13 @@ export const shellChanges: Change[] = [
     'interfaceState.zamiTab !== "home" ||\n                !interfaceState.leftOpen)',
   ],
   [
-    "        if (dismissTopmost()) return true;\n        if (!interfaceState.leftOpen)",
+    "        if (dismissTopmost()) return true;\n        if (closeThreadPanel()) return true;",
     `        if (dismissTopmost() || settingsPage?.backToCategories()) return true;
         if (interfaceState.zamiTab !== "home") {
             selectZamiTab("home");
             return true;
         }
-        if (!interfaceState.leftOpen)`,
+        if (closeThreadPanel()) return true;`,
     '            selectZamiTab("home");\n            return true;',
   ],
   [
@@ -143,8 +162,8 @@ export const shellChanges: Change[] = [
     'if (!openRoomId || interfaceState.zamiTab !== "home") return;',
   ],
   [
-    '        class="flex overflow-hidden bg-zam-background"\n        style="position: fixed; inset: 0;"',
-    '        class="flex flex-col overflow-hidden bg-zam-background"\n        style="position: fixed; inset: 0;"\n        data-zami-launch-skip={interfaceState.zamiTab === "home" ? undefined : ""}',
+    '        class="flex overflow-hidden bg-zam-background animate-fade-in"\n        style="position: fixed; inset: 0;"',
+    '        class="flex flex-col overflow-hidden bg-zam-background animate-fade-in"\n        style="position: fixed; inset: 0;"\n        data-zami-launch-skip={interfaceState.zamiTab === "home" ? undefined : ""}',
     "data-zami-launch-skip={interfaceState.zamiTab",
   ],
   [

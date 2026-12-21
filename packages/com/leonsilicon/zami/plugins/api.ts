@@ -58,9 +58,11 @@ interface ToastOptions {
 
 /** One of the app's toasts. */
 function toast(message: string, options?: ToastOptions): void {
-  void importModule("$lib/stores/toasts.svelte").then((toasts) =>
-    (toasts.showToast as (message: string, options?: ToastOptions) => number)(message, options),
-  );
+  importModule("$lib/stores/toasts.svelte")
+    .then((toasts) =>
+      (toasts.showToast as (message: string, options?: ToastOptions) => number)(message, options),
+    )
+    .catch((error: unknown) => console.error("[zami] couldn't show a toast", message, error));
 }
 
 /** A layer over the whole window: it lets touches through wherever it draws nothing. */
@@ -69,11 +71,20 @@ function addOverlay(render: (el: HTMLElement) => void | (() => void)): Disposabl
   layer.dataset.zamiLayer = "";
   layer.style.cssText = "position:fixed;inset:0;pointer-events:none;z-index:2147483000;";
   document.body.append(layer);
-  const cleanup = render(layer);
+  let cleanup: void | (() => void);
+  try {
+    cleanup = render(layer);
+  } catch (error) {
+    layer.remove();
+    throw error;
+  }
   return {
     dispose() {
-      if (typeof cleanup === "function") cleanup();
-      layer.remove();
+      try {
+        cleanup?.();
+      } finally {
+        layer.remove();
+      }
     },
   };
 }

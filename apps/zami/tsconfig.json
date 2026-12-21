@@ -14,6 +14,7 @@
     "*.tsx",
     "*.cjs",
     "../../packages/com/leonsilicon/zami/shell/*.ts",
-    "../../packages/com/leonsilicon/zami/shell/*.tsx"
+    "../../packages/com/leonsilicon/zami/shell/*.tsx",
+    "../../packages/com/leonsilicon/zami/shell/__tests__/native-plugins.test.ts"
   ]
 }

@@ -9,6 +9,7 @@ version instead of being a stored diff that stops applying.
 codemods/<name>/codemod.ts    the file as upstream has it → the changed file (or null: no change)
 codemods/<name>/patch.json    what it patches, and the files it must change ("bundles")
 codemods/jssg.ts              editNodes(): exact edits inside syntax nodes jssg selects
+codemods/anchor.ts            where an edit's anchor is: exactly, or as upstream reflowed it
 ```
 
 `patch.json` names one target:
@@ -46,7 +47,14 @@ patched), and must fail loudly when upstream drifts:
 
 - a declared file that's gone, or that a codemod leaves unchanged, fails the build or the
   check, naming the codemod;
-- an anchor that isn't found, or is found twice, throws.
+- an anchor that isn't found, or is found twice, throws;
+- an edit inside a node an earlier edit changed is made in that node's new text; one whose
+  node contains an earlier edit's throws (list it first).
+
+An anchor that upstream only reindented or rewrapped (whitespace, and the trailing commas
+Prettier adds or drops) still matches, once, and `_patches check` lists it under its codemod
+as a `reflowed anchor`: it applied, but copy the anchor from the current upstream file. Any
+other change to the anchored code fails as above.
 
 Fix the codemod, never Zam's file. Codemods run in `codemod jssg run`'s sandbox: no runtime
 imports from the workspace.

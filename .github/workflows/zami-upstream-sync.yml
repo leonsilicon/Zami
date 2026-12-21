@@ -1,9 +1,18 @@
 # Check upstream Zam after a fork webhook or manual dispatch and bump the verified pin.
 # ZAMI_BOT_TOKEN lets the push trigger trunk's normal workflows.
+#
+# The webhook Worker dispatches this as a GitHub App, and GitHub tells only a run's actor
+# that it failed, so the report job keeps an issue open, assigned to the repository's
+# owner, while the sync fails, and closes it when it passes again.
 name: Zami upstream sync
 
 on:
   workflow_dispatch:
+    inputs:
+      commit:
+        description: "Check this Zam commit (full SHA) instead of the latest; never bumps the pin"
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -22,21 +31,36 @@ jobs:
     timeout-minutes: 30
     outputs:
       commit: ${{ steps.upstream.outputs.commit }}
+      forced: ${{ steps.upstream.outputs.forced }}
+      stage: ${{ steps.verify.outputs.stage }}
+      failing: ${{ steps.verify.outputs.failing }}
+      reflowed: ${{ steps.verify.outputs.reflowed }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Find and check out a new Zam commit
         id: upstream
+        env:
+          REQUESTED: ${{ inputs.commit }}
         run: |
           set -euo pipefail
           current=$(git rev-parse "HEAD:$ZAM")
-          url=$(git config --file .gitmodules --get submodule.Zam.url)
-          branch=$(git config --file .gitmodules --get submodule.Zam.branch)
-          latest=$(git ls-remote --exit-code "$url" "refs/heads/$branch" | cut -f1)
-          if [[ "$latest" == "$current" ]]; then
-            echo "Zam is already at ${current:0:10}."
-            exit 0
+          if [[ -n "$REQUESTED" ]]; then
+            if [[ ! "$REQUESTED" =~ ^[0-9a-f]{40}$ ]]; then
+              echo "::error::commit must be a full 40-character SHA"
+              exit 1
+            fi
+            latest=$REQUESTED
+            echo "forced=true" >> "$GITHUB_OUTPUT"
+          else
+            url=$(git config --file .gitmodules --get submodule.Zam.url)
+            branch=$(git config --file .gitmodules --get submodule.Zam.branch)
+            latest=$(git ls-remote --exit-code "$url" "refs/heads/$branch" | cut -f1)
+            if [[ "$latest" == "$current" ]]; then
+              echo "Zam is already at ${current:0:10}."
+              exit 0
+            fi
           fi
           git update-index --cacheinfo "160000,$latest,$ZAM"
           git submodule update --init --depth 1 -- "$ZAM"
@@ -49,14 +73,25 @@ jobs:
           run-install: true
           cache: true
       - name: Check codemods and build Zam
+        id: verify
         if: steps.upstream.outputs.commit != ''
         run: |
-          vpx _patches check
+          set -euo pipefail
+          echo "stage=codemods" >> "$GITHUB_OUTPUT"
+          # The check's status, without -e ending the step before the failures are recorded.
+          status=0
+          vpx _patches check 2>&1 | tee patches.log || status=$?
+          log=$(sed 's/\x1b\[[0-9;]*m//g' patches.log)
+          echo "failing=$(awk '/^FAIL  /{print $2}' <<< "$log" | paste -sd, -)" >> "$GITHUB_OUTPUT"
+          echo "reflowed=$(grep -c 'reflowed anchor:' <<< "$log")" >> "$GITHUB_OUTPUT"
+          if [[ $status -ne 0 ]]; then exit "$status"; fi
+          echo "stage=build" >> "$GITHUB_OUTPUT"
           vpx _web build
+          echo "stage=done" >> "$GITHUB_OUTPUT"
 
   bump:
     needs: check
-    if: needs.check.outputs.commit != ''
+    if: needs.check.outputs.commit != '' && needs.check.outputs.forced != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -74,3 +109,82 @@ jobs:
           git update-index --cacheinfo "160000,$ZAM_COMMIT,$ZAM"
           git commit -m "Bump Zam to ${ZAM_COMMIT:0:10}"
           git push origin "HEAD:$GITHUB_REF"
+
+  report:
+    needs: [check, bump]
+    if: always() && github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Open, update or close the sync issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          OWNER: ${{ github.repository_owner }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          CHECK: ${{ needs.check.result }}
+          BUMP: ${{ needs.bump.result }}
+          COMMIT: ${{ needs.check.outputs.commit }}
+          FORCED: ${{ needs.check.outputs.forced }}
+          STAGE: ${{ needs.check.outputs.stage }}
+          FAILING: ${{ needs.check.outputs.failing }}
+          REFLOWED: ${{ needs.check.outputs.reflowed }}
+        run: |
+          set -euo pipefail
+          title="Zami upstream sync is failing"
+          issue=$(gh issue list --repo "$REPO" --state open --limit 500 --json number,title \
+            --jq "map(select(.title == \"$title\"))[0].number // empty")
+
+          if [[ "$CHECK" == "cancelled" || "$BUMP" == "cancelled" ]]; then exit 0; fi
+
+          if [[ "$CHECK" == "failure" || "$BUMP" == "failure" ]]; then
+            if [[ "$BUMP" == "failure" ]]; then stage=bump; else stage=${STAGE:-setup}; fi
+            case "$stage" in
+              codemods) what="These codemods no longer apply to it:" ;;
+              build) what="The codemods apply, but Zam's web app doesn't build with them." ;;
+              bump) what="It checked out, but committing or pushing the pin failed." ;;
+              *) what="The run failed before it checked the codemods." ;;
+            esac
+            list=""
+            # shellcheck disable=SC2016 # literal backticks: each codemod as code
+            if [[ -n "$FAILING" ]]; then list=$(tr ',' '\n' <<< "$FAILING" | sed 's/^/- `/; s/$/`/'); fi
+            short=${COMMIT:0:10}
+            zam="[\`${short:-?}\`](https://github.com/az4521/Zam/commit/$COMMIT)"
+            note=""
+            if [[ "$FORCED" == "true" ]]; then note=$'\n\n'"(A manual check of a chosen commit, not the latest.)"; fi
+            cat > body.md <<EOF
+          The upstream sync can't bump Zam to $zam, so \`trunk\` stays on the last Zam that passed. $what
+
+          $list
+
+          Latest failing run: $RUN_URL$note
+
+          Locally: stage the upstream pin and run \`vpx _patches check\` (README, "Syncing upstream"), then fix each codemod against the new upstream code. This issue closes itself when a sync passes.
+
+          <!-- zami-sync: $stage $FAILING -->
+          EOF
+            if [[ -z "$issue" ]]; then
+              gh issue create --repo "$REPO" --title "$title" --assignee "$OWNER" --body-file body.md
+              exit 0
+            fi
+            previous=$(gh issue view "$issue" --repo "$REPO" --json body --jq .body \
+              | grep -o '<!-- zami-sync: .* -->' || true)
+            gh issue edit "$issue" --repo "$REPO" --body-file body.md
+            # Comment (and notify) only when what's broken changes, not on every retry.
+            if [[ "$previous" != "<!-- zami-sync: $stage $FAILING -->" ]]; then
+              gh issue comment "$issue" --repo "$REPO" \
+                --body "Now failing at $zam ($stage${FAILING:+: $FAILING}): $RUN_URL"
+            fi
+            exit 0
+          fi
+
+          # Passed. A manual check of a chosen commit says nothing about the latest one.
+          if [[ -n "$issue" && "$FORCED" != "true" ]]; then
+            message="Passing again: $RUN_URL"
+            if [[ "${REFLOWED:-0}" != "0" ]]; then
+              message+=" ($REFLOWED anchors matched only as upstream reflowed them; see the check's log)"
+            fi
+            gh issue close "$issue" --repo "$REPO" --comment "$message"
+          fi
