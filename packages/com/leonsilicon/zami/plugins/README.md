@@ -73,7 +73,9 @@ zami.patch.after(zam.unsafe.getClient(), "sendMessage", (result, args) => { … 
 
 `patch.before` may return new arguments, `patch.after` a new result, and `patch.instead`
 gets the function it replaces. Several patches of one function compose in the order they
-were added, and come off in any order. A hook that throws is logged and skipped.
+were added, and come off in any order. A hook that throws is logged and skipped
+(an `instead` hook too: the function runs as if it weren't there, and only its own errors
+reach its caller).
 
 How it works: when the web app is built, the Vite plugin here (`vite-plugin.ts`) gives each
 module under Zam's `src/` an accessor for its top-level names (`instrument.ts`), registered

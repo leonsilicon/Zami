@@ -1,7 +1,8 @@
 // Patches of one value (a method of an object, or a top-level name of one of Zam's modules),
 // stacked: each layer wraps what's below it, in the order they were added. Removing a layer
 // rebuilds the stack from the original, so several plugins' patches of one function compose
-// and come off in any order.
+// and come off in any order. A stack lasts as long as it has layers: what the app has put
+// there since is what the next patch wraps.
 import { moduleIdOf, readName, writeName } from "#registry";
 
 export interface Disposable {
@@ -16,6 +17,8 @@ interface Stack {
   write(value: unknown): void;
   /** For an object's method that was inherited, not its own: take ours off again. */
   restore(): void;
+  /** Forgets the stack: it has no layers left. */
+  forget(): void;
 }
 
 const moduleStacks = new Map<string, Stack>();
@@ -33,6 +36,7 @@ function stackFor(target: object, name: string): Stack {
         layers: [],
         write: (value) => writeName(id, name, value),
         restore: () => writeName(id, name, original),
+        forget: () => moduleStacks.delete(key),
       };
       moduleStacks.set(key, stack);
     }
@@ -55,6 +59,7 @@ function stackFor(target: object, name: string): Stack {
         if (own) record[name] = original;
         else delete record[name];
       },
+      forget: () => objectStacks.get(target)?.delete(name),
     };
     byName.set(name, stack);
   }
@@ -63,6 +68,7 @@ function stackFor(target: object, name: string): Stack {
 
 function apply(stack: Stack): void {
   if (stack.layers.length === 0) {
+    stack.forget();
     stack.restore();
     return;
   }
@@ -75,16 +81,21 @@ function apply(stack: Stack): void {
 export function addLayer(target: object, name: string, wrap: Wrap): Disposable {
   const stack = stackFor(target, name);
   const layer = { wrap };
-  stack.layers.push(layer);
-  apply(stack);
-  return {
-    dispose() {
-      const index = stack.layers.indexOf(layer);
-      if (index < 0) return;
-      stack.layers.splice(index, 1);
-      apply(stack);
-    },
+  const dispose = (): void => {
+    const index = stack.layers.indexOf(layer);
+    if (index < 0) return;
+    stack.layers.splice(index, 1);
+    apply(stack);
   };
+  stack.layers.push(layer);
+  try {
+    apply(stack);
+  } catch (error) {
+    // (It couldn't wrap what's there: it isn't left for the next patch to trip over.)
+    dispose();
+    throw error;
+  }
+  return { dispose };
 }
 
 /** The value at `target[name]` without any layer (what was there before the first patch). */

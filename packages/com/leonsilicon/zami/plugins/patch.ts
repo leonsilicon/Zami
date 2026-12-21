@@ -78,7 +78,28 @@ export function createPatcher(report: (error: unknown) => void): Patcher {
         method,
         (below) =>
           function (this: unknown, ...args: unknown[]) {
-            return hook(args, (...callArgs) => (below as AnyFunction).apply(this, callArgs), this);
+            let outcome: { result?: unknown; error?: unknown } | undefined;
+            const original = (...callArgs: unknown[]): unknown => {
+              try {
+                const result = (below as AnyFunction).apply(this, callArgs);
+                outcome = { result };
+                return result;
+              } catch (error) {
+                outcome = { error };
+                throw error;
+              }
+            };
+            try {
+              return hook(args, original, this);
+            } catch (error) {
+              // The function's own error is its caller's, as it is without the hook.
+              if (outcome && "error" in outcome && outcome.error === error) throw error;
+              report(error);
+            }
+            // The hook is skipped: what the function did is what happened, if it was called.
+            if (!outcome) return (below as AnyFunction).apply(this, args);
+            if ("error" in outcome) throw outcome.error;
+            return outcome.result;
           },
       );
     },
