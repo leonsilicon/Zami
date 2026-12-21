@@ -245,13 +245,18 @@ object ZamiLaunchSnapshot {
 
   fun onResume() {
     resumed = true
+    pending = null
   }
 
   /** The app is being left: its window, for a page that's saved once it's in the background. */
   fun onPause(activity: Activity) {
     resumed = false
     capture(activity) { picture ->
-      pending = picture?.let { it to SystemClock.elapsedRealtime() }
+      if (picture == null || resumed) return@capture
+      val left = picture to SystemClock.elapsedRealtime()
+      pending = left
+      // (For the page's save, which comes at once. A picture of the window is many megabytes.)
+      main.postDelayed({ if (pending === left) pending = null }, PENDING_AGE_MS)
     }
   }
 

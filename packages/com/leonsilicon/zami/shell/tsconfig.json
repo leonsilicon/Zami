@@ -1,6 +1,7 @@
 {
   // The shell runs in React Native; apps/zami checks it with React Native's types. This
-  // checks the parts that don't touch React Native, and the tests, under Node.
+  // checks the parts that don't touch React Native, and their tests, under Node. (The native
+  // plugins' tests are checked with the plugins, by apps/zami.)
   "extends": "../../../../tsconfig.json",
   "include": [
     "bootstrap.ts",
@@ -9,5 +10,6 @@
     "config-plugin.ts",
     "+config-plugin.ts",
     "__tests__/*.ts"
-  ]
+  ],
+  "exclude": ["__tests__/native-plugins.test.ts"]
 }

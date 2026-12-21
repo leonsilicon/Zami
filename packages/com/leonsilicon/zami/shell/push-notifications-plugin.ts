@@ -2,23 +2,17 @@
 // Zam registers its pusher with the token `registration` hands it (push.ts `initFcm`); here
 // that's an Expo push token, which Zami's own gateway (apps/push-gateway, Zam's
 // VITE_PUSH_GATEWAY_URL in the web build) delivers through Expo's push service.
+//
+// Zam registers once a run, so what fails here (no network yet, as the app starts) is tried
+// again here: without a token there's no pusher, and so no notification, until the next one.
 import Constants from "expo-constants";
 import * as Device from "expo-device";
 import * as Notifications from "expo-notifications";
 import { Platform } from "react-native";
 import { PluginError, type PluginEvents, type ShellPlugin } from "#bridge";
 
-// Shown while the app is open too, as Capacitor's presentationOptions (Zam's
-// capacitor.config.ts: badge, sound, alert) ask: the WebView has no Notification API, so
-// nothing else alerts.
-Notifications.setNotificationHandler({
-  handleNotification: async () => ({
-    shouldShowBanner: true,
-    shouldShowList: true,
-    shouldPlaySound: true,
-    shouldSetBadge: true,
-  }),
-});
+/** The waits between tries at a token; the last one is repeated. */
+const RETRY_MS = [15_000, 60_000, 300_000, 1_800_000];
 
 /** The Expo project the app's push tokens belong to (`eas init` sets it). */
 function easProjectId(): string | undefined {
@@ -55,41 +49,84 @@ function describe(notification: Notifications.Notification): DeliveredNotificati
   };
 }
 
-export function createPushNotificationsPlugin(): ShellPlugin {
+export function createPushNotificationsPlugin(options: {
+  /** The room the user is looking at, if any. */
+  roomInView: () => string | null;
+}): ShellPlugin {
   let events: PluginEvents | null = null;
   let tokenListener: Notifications.EventSubscription | null = null;
-  let lastDeviceToken: string | null = null;
+  /** The device's token, and the Expo one it was last given. */
+  let sent: { device: string; expo: string } | null = null;
+  /** Zam wants a token (it registered, and hasn't unregistered since). */
+  let wanted = false;
+  let failures = 0;
+  let retry: ReturnType<typeof setTimeout> | undefined;
+  /** One token is asked for at a time. */
+  let work: Promise<void> = Promise.resolve();
+
+  // Shown while the app is open too, as Capacitor's presentationOptions (Zam's
+  // capacitor.config.ts: badge, sound, alert) ask: the WebView has no Notification API, so
+  // nothing else alerts. But not for the conversation that's on screen: the message itself is.
+  Notifications.setNotificationHandler({
+    handleNotification: async ({ request }) => {
+      const room = options.roomInView();
+      const alert = room === null || request.content.data?.room_id !== room;
+      return {
+        shouldShowBanner: alert,
+        shouldShowList: alert,
+        shouldPlaySound: alert,
+        shouldSetBadge: true,
+      };
+    },
+  });
 
   async function sendToken(devicePushToken: Notifications.DevicePushToken): Promise<void> {
     const projectId = easProjectId();
     if (projectId === undefined) throw new Error("The app config has no EAS project id");
-    lastDeviceToken = String(devicePushToken.data);
-    const token = await Notifications.getExpoPushTokenAsync({
-      projectId,
-      devicePushToken,
-      // A simulator's APNs token is a sandbox one.
-      ...(Platform.OS === "ios" && !Device.isDevice ? { development: true } : {}),
-    });
-    events?.emit("registration", { value: token.data }, { retain: true });
+    const device = String(devicePushToken.data);
+    if (sent?.device !== device) {
+      const token = await Notifications.getExpoPushTokenAsync({
+        projectId,
+        devicePushToken,
+        // A simulator's APNs token is a sandbox one.
+        ...(Platform.OS === "ios" && !Device.isDevice ? { development: true } : {}),
+      });
+      sent = { device, expo: token.data };
+    }
+    // (Zam may have unregistered while this was on its way.)
+    if (wanted) events?.emit("registration", { value: sent.expo }, { retain: true });
   }
 
-  async function register(): Promise<void> {
-    try {
-      await sendToken(await Notifications.getDevicePushTokenAsync());
-      tokenListener ??= Notifications.addPushTokenListener((devicePushToken) => {
-        if (String(devicePushToken.data) === lastDeviceToken) return;
-        sendToken(devicePushToken).catch((error: unknown) => {
-          events?.emit("registrationError", { error: String(error) }, { retain: true });
-        });
-      });
-    } catch (error) {
-      console.warn("[zami-shell] push registration failed", error);
-      events?.emit(
-        "registrationError",
-        { error: error instanceof Error ? error.message : String(error) },
-        { retain: true },
-      );
-    }
+  /** Gets a token and hands it to Zam; keeps trying for as long as Zam wants one. */
+  function register(devicePushToken?: Notifications.DevicePushToken): void {
+    clearTimeout(retry);
+    work = work.then(async () => {
+      if (!wanted) return;
+      try {
+        await sendToken(devicePushToken ?? (await Notifications.getDevicePushTokenAsync()));
+        failures = 0;
+      } catch (error) {
+        console.warn("[zami-shell] push registration failed", error);
+        // (Zam is told once, not at each try.)
+        if (failures === 0) {
+          events?.emit(
+            "registrationError",
+            { error: error instanceof Error ? error.message : String(error) },
+            { retain: true },
+          );
+        }
+        const wait = RETRY_MS[Math.min(failures, RETRY_MS.length - 1)];
+        failures++;
+        clearTimeout(retry);
+        if (wanted) retry = setTimeout(() => register(), wait);
+      }
+    });
+  }
+
+  function stopRegistering(): void {
+    clearTimeout(retry);
+    tokenListener?.remove();
+    tokenListener = null;
   }
 
   return {
@@ -104,11 +141,18 @@ export function createPushNotificationsPlugin(): ShellPlugin {
         ),
       // Resolves at once, as Capacitor's does: the token comes as `registration`.
       register: () => {
-        void register();
+        wanted = true;
+        failures = 0;
+        // The system can replace the device's token at any time.
+        tokenListener ??= Notifications.addPushTokenListener((devicePushToken) => {
+          if (String(devicePushToken.data) !== sent?.device) register(devicePushToken);
+        });
+        register();
       },
       unregister: async () => {
-        tokenListener?.remove();
-        tokenListener = null;
+        wanted = false;
+        sent = null;
+        stopRegistering();
         await Notifications.unregisterForNotificationsAsync();
       },
       getDeliveredNotifications: async () => ({
@@ -187,8 +231,7 @@ export function createPushNotificationsPlugin(): ShellPlugin {
       return () => {
         received.remove();
         responses.remove();
-        tokenListener?.remove();
-        tokenListener = null;
+        stopRegistering();
         events = null;
       };
     },

@@ -14,18 +14,14 @@
 /** A saved launch page: what the shell's launch frame reads. */
 export interface LaunchPage {
   userId: string;
-  /** The build that drew it: another build's classes may not style it. */
-  build: string;
-  /** The room it shows, and whether that was a plugin's registered home. */
+  /** The room it shows. */
   roomId: string | null;
-  home: boolean;
   /** The account's registered home as storage had it (home.ts), which a launch must still have. */
   homeKey: string;
   /** When the home it shows expires (ms since the epoch), if it does. */
   until: number | null;
+  /** The page's width: a launch at another one lays it out differently. */
   width: number;
-  height: number;
-  savedAt: number;
   html: string;
   /** The `<style>` elements of the page (plugins' and themes'), as text. */
   styles: string[];
@@ -82,22 +78,37 @@ const MAX_IMAGE_SIDE = 800;
 /** Up to this many pixels an image is checked for transparency (and kept as PNG if it has any). */
 const ALPHA_SCAN_PIXELS = 160 * 160;
 
+/** A message of a timeline (Zam's MessageItem). */
+const MESSAGE = "[data-event-id]";
+/** A message further out of view than this many screens is kept as an empty box. */
+const MESSAGE_SCREENS = 1.5;
+
+/** The images of the last capture, which are mostly the next one's too (within the budget). */
+let lastImages = new Map<string, string>();
+
 interface CaptureState {
   imageBudget: number;
+  /** This capture's images by source and size; null for one that can't be read. */
   images: Map<string, string | null>;
   viewport: { width: number; height: number };
   chrome: string | undefined;
   chromeOnly: boolean;
 }
 
-/** A data: URL of an image as it's shown, or null if it can't be read (another origin's). */
-function imageData(image: HTMLImageElement, rect: DOMRect): string | null {
+/** The size an image is kept at: as it's shown, and no larger than that needs. */
+function keptSize(image: HTMLImageElement, rect: DOMRect): { width: number; height: number } {
   const density = Math.min(globalThis.devicePixelRatio || 1, 2);
   const natural = Math.max(image.naturalWidth, image.naturalHeight);
   const shown = Math.max(rect.width, rect.height) * density;
   const scale = Math.min(1, Math.min(MAX_IMAGE_SIDE, Math.max(shown, 16)) / natural);
-  const width = Math.max(1, Math.round(image.naturalWidth * scale));
-  const height = Math.max(1, Math.round(image.naturalHeight * scale));
+  return {
+    width: Math.max(1, Math.round(image.naturalWidth * scale)),
+    height: Math.max(1, Math.round(image.naturalHeight * scale)),
+  };
+}
+
+/** A data: URL of an image at a size, or null if it can't be read (another origin's). */
+function imageData(image: HTMLImageElement, width: number, height: number): string | null {
   const canvas = document.createElement("canvas");
   canvas.width = width;
   canvas.height = height;
@@ -139,10 +150,15 @@ function copyImage(image: HTMLImageElement, copy: HTMLImageElement, state: Captu
     rect.right > -state.viewport.width &&
     rect.left < state.viewport.width * 2;
   if (!near) return blank();
-  let data = source.startsWith("data:") ? source : state.images.get(source);
-  if (data === undefined) {
-    data = image.complete && image.naturalWidth > 0 ? imageData(image, rect) : null;
-    state.images.set(source, data);
+  let data: string | null = null;
+  if (source.startsWith("data:")) data = source;
+  else if (image.complete && image.naturalWidth > 0) {
+    const { width, height } = keptSize(image, rect);
+    const key = `${width}x${height} ${source}`;
+    const kept = state.images.get(key) ?? lastImages.get(key);
+    // (Reading an image and writing it as text is most of what a capture costs.)
+    data = kept ?? (state.images.has(key) ? null : imageData(image, width, height));
+    state.images.set(key, data);
   }
   if (data === null) {
     // Another origin's image can't be read, but its URL may still load at launch. A blob:
@@ -183,6 +199,19 @@ function copyElement(element: Element, state: CaptureState, inSvg: boolean): Ele
     }
   }
   if (element instanceof HTMLElement) {
+    // A message far up the conversation isn't in a launch's first frame, and there can be
+    // hundreds of them. Its box is kept, so what's in view stays where it is.
+    if (element.matches(MESSAGE) && element.closest(`[${REGION}="timeline"]`)) {
+      const rect = element.getBoundingClientRect();
+      const reach = state.viewport.height * MESSAGE_SCREENS;
+      if (rect.bottom < -reach || rect.top > state.viewport.height + reach) {
+        const box = copy as HTMLElement;
+        box.style.boxSizing = "border-box";
+        box.style.height = `${rect.height}px`;
+        box.style.minHeight = `${rect.height}px`;
+        return copy;
+      }
+    }
     // A region that's off to a side of the screen (a closed drawer) isn't in a launch's
     // first frame. Its box is kept, so nothing around it moves, without what's in it: at a
     // phone's width the room list is most of the page, and the launch reads all of it
@@ -233,6 +262,7 @@ export function captureDom(app: HTMLElement, options: CaptureOptions = {}): Laun
     chrome,
     chromeOnly,
   };
+  let keptBudget = IMAGE_BUDGET;
   const copy = copyElement(app, state, false);
   if (!copy) return null;
   copy.removeAttribute(SKIP);
@@ -247,6 +277,14 @@ export function captureDom(app: HTMLElement, options: CaptureOptions = {}): Laun
       else button.removeAttribute("aria-current");
     }
   }
+  lastImages = new Map(
+    [...state.images].filter((entry): entry is [string, string] => {
+      const [, data] = entry;
+      if (data === null || data.length > keptBudget) return false;
+      keptBudget -= data.length;
+      return true;
+    }),
+  );
   const html = copy.outerHTML;
   if (html.length > MAX_HTML) return null;
 

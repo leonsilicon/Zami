@@ -25,10 +25,19 @@ interface ZamiShellModule {
   /** Where the bundled web app is served (zami://localhost/, https://localhost/); null without one. */
   webAppURL(): string | null;
   /**
-   * The script the web app's pages run before their own: served as /__zami/start.js, which
-   * the served HTML loads first (Zam's CSP allows same-origin scripts, not inline ones).
+   * The scripts the web app's pages run before their own, which the served HTML loads first
+   * (Zam's CSP allows same-origin scripts, not inline ones): `start`, served as
+   * /__zami/start.js, then `launch`, a function that's called with the launch page (or
+   * null), served as /__zami/launch.js.
    */
-  setStartScript(script: string): void;
+  setScripts(start: string, launch: string): void;
+  /**
+   * Keeps `page` (its JSON) for the next page to open on; null forgets the one that's kept.
+   * It's written in order with the page's reads: a page that loads next gets it.
+   */
+  setLaunchPage(page: string | null): Promise<void>;
+  /** The launch page that's kept, for a page the native side doesn't serve. */
+  launchPage(): string | null;
   /**
    * Keeps a picture of the window for the next launch's first frame, if it shows `view`
    * whole; resolves true if it took one. Without a new picture, the one that's kept stands

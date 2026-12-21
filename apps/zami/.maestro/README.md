@@ -1,9 +1,9 @@
 # Maestro flows
 
 End-to-end UI flows for the Zami app, run on a real iOS simulator or Android emulator by
-[Maestro](https://maestro.dev). They catch what upstream's jsdom tests can't: code that
-crashes on Hermes or React Native, a native module that doesn't link, a screen that never
-renders.
+[Maestro](https://maestro.dev). They catch what upstream's jsdom tests can't: a shell that
+crashes on Hermes or React Native, a native module that doesn't link, a web app that never
+renders in its web view.
 
 ## Running
 
@@ -32,16 +32,15 @@ Bare Maestro works too, against `vpx _dev`'s Metro on 8081, but without the rese
 `config.yaml` lists the flows `vpx _maestro` runs by default. A fresh install has no
 session, so they cover Zam's sign-in screen (LoginView), which needs no server:
 
-| flow                    | proves                                                                         |
-| ----------------------- | ------------------------------------------------------------------------------ |
-| `smoke.yaml`            | the bundle loads on Hermes, Zam's i18n resolves strings, LoginView renders     |
-| `advanced-options.yaml` | the advanced options open; rn's Checkbox toggles and reports its checked state |
-| `register.yaml`         | LoginView switches to registration; a cold relaunch is back on sign-in         |
+| flow                    | proves                                                                      |
+| ----------------------- | --------------------------------------------------------------------------- |
+| `smoke.yaml`            | the shell starts, the web view loads the bundled web app, LoginView renders |
+| `advanced-options.yaml` | the advanced options open; a checkbox toggles and reports its checked state |
+| `register.yaml`         | LoginView switches to registration; a cold relaunch is back on sign-in      |
 
 Flows for the screens behind sign-in (rooms, end-to-end encryption, settings) need a
 Matrix homeserver the runner owns, seeded per flow, like Haniverse's seed server. Until
-then, `matrix-sdk-crypto-wasm` on its wasm2c build is only exercised on a device after
-signing in. When the first screen changes, update the gate in `subflows/launch-app.yaml`.
+then they're only exercised by signing in on a device. When the first screen changes, update the gate in `subflows/launch-app.yaml`.
 
 Subflows:
 

@@ -1,8 +1,9 @@
 // The launch frame: the app as it last looked, drawn before any of the web app's code has
 // loaded. The page saves a copy of its DOM as it's left (@-/com.leonsilicon.zami.plugins,
-// launch.ts), the shell keeps it (launch-store.ts) and hands it back in the script the next
-// launch's page runs first, so the first frame the WebView paints is already the app, with
-// a composer that takes typing and a tab bar that takes a tap. The app takes over once its
+// launch.ts), the shell keeps it (launch-store.ts) and serves it, in a script of its own that
+// follows the bootstrap (native.ts), to the next launch's page, so the first frame the
+// WebView paints is already the app, with a composer that takes typing and a tab bar that
+// takes a tap. The app takes over once its
 // own shell has drawn the same thing underneath, and carries over what was typed and the
 // tab that was chosen.
 //
@@ -16,9 +17,14 @@
 /** The largest page the shell keeps (UTF-16 units of its JSON). */
 export const MAX_LAUNCH_PAGE_LENGTH = 3_000_000;
 
-const SOURCE = String.raw`(function (saved) {
+/**
+ * The function that draws a saved launch page, which is its one argument (or null). The page
+ * always hears of it: `launchDrawn` once a frame has painted, `launchUndrawn` without one.
+ */
+export const LAUNCH_FRAME_SOURCE = String.raw`(function (page) {
   "use strict";
-  if (window.__zamiLaunch) return;
+  var shell = window.__zamiShell;
+  if (!shell || window.__zamiLaunch) return;
 
   // What every launch of an account opens with, marked in the copy (launch-page.ts), and
   // its tabs.
@@ -26,21 +32,12 @@ const SOURCE = String.raw`(function (saved) {
   var TAB = "data-zami-tab";
   var HIDDEN = "data-zami-launch-hidden";
 
-  function post(message) {
-    var native = window.ReactNativeWebView;
-    if (native && typeof native.postMessage === "function") native.postMessage(JSON.stringify(message));
-    else setTimeout(function () { post(message); }, 10);
-  }
   // The shell covers the web view until it's told what this launch shows: a frame, once it
   // has painted, or none, and then the page as soon as it has loaded.
   function undrawn() {
-    post({ type: "zami", event: "launchUndrawn" });
+    shell.post({ type: "zami", event: "launchUndrawn" });
   }
 
-  var page;
-  try {
-    page = JSON.parse(saved);
-  } catch (error) {}
   if (!page || typeof page.html !== "string") return undrawn();
   function mark(step) {
     try {
@@ -167,6 +164,9 @@ const SOURCE = String.raw`(function (saved) {
       element.appendChild(style);
     });
     while (content.firstChild) element.appendChild(content.firstChild);
+    // It's all in the document now: its text would otherwise be kept for as long as the page is.
+    page.html = "";
+    page.styles = [];
 
     // What was scrolled is put where it was. The page is laid out more than once before
     // it's seen (its stylesheets load, then its images), so this is done again after each,
@@ -267,12 +267,17 @@ const SOURCE = String.raw`(function (saved) {
     place();
 
     var dismissed = false;
-    // The app takes the frame off itself (launch.ts). If it never gets to, show what did load.
-    var fallback = setTimeout(function () { dismiss(true); }, 30000);
+    // The app takes the frame off itself (launch.ts). If it never gets to, show what did load:
+    // later when something was typed, which the app waits longer to take over.
+    var fallback = setTimeout(function () {
+      if (text(composer) === launch.composerText) dismiss(true);
+      else fallback = setTimeout(function () { dismiss(true); }, 30000);
+    }, 30000);
     function dismiss(fade) {
       if (dismissed) return;
       dismissed = true;
       clearTimeout(fallback);
+      window.removeEventListener("load", place);
       mark("dismissed");
       if (window.__zamiLaunch === launch) window.__zamiLaunch = null;
       if (!fade) {
@@ -293,7 +298,7 @@ const SOURCE = String.raw`(function (saved) {
       place();
       requestAnimationFrame(function () {
         place();
-        post({ type: "zami", event: "launchDrawn" });
+        shell.post({ type: "zami", event: "launchDrawn" });
       });
     });
     return true;
@@ -316,15 +321,7 @@ const SOURCE = String.raw`(function (saved) {
   }
 })`;
 
-/**
- * Whether a page gets a launch frame script: the page then says what its launch shows
- * (`launchDrawn` or `launchUndrawn`), and without one it says nothing.
- */
-export function hasLaunchFrame(page: string | null): page is string {
-  return page !== null && page.length > 0 && page.length <= MAX_LAUNCH_PAGE_LENGTH;
-}
-
 /** The script that draws a saved launch page (its JSON), to run after the bootstrap. */
 export function launchFrameScript(page: string | null): string {
-  return hasLaunchFrame(page) ? `${SOURCE}(${JSON.stringify(page)});` : "";
+  return `${LAUNCH_FRAME_SOURCE}(${page ?? "null"});`;
 }

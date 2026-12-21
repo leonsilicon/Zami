@@ -26,9 +26,21 @@ class ZamiShellModule : Module() {
       if (ZamiWebApp.available()) ZamiWebApp.ORIGIN + "/" else null
     }
 
-    Function("setStartScript") { script: String ->
+    Function("setScripts") { start: String, launch: String ->
       appContext.reactContext?.applicationContext?.let { ZamiWebApp.install(it) }
-      ZamiWebApp.startScript = script
+      ZamiWebApp.scripts = ZamiWebApp.Scripts(start.toByteArray(), launch.toByteArray())
+    }
+
+    // The page a launch opens on: see ZamiLaunchPage.
+    AsyncFunction("setLaunchPage") { page: String? ->
+      appContext.reactContext?.applicationContext?.let { ZamiLaunchPage.write(it, page) }
+      Unit
+    }
+
+    Function("launchPage") {
+      appContext.reactContext?.applicationContext
+        ?.let { ZamiLaunchPage.read(it) }
+        ?.toString(Charsets.UTF_8)
     }
 
     // The picture a launch shows until the web view has painted: see ZamiLaunchSnapshot.

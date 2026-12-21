@@ -63,6 +63,8 @@ final class ZamiLaunchSnapshot {
   private var keyboardVisible = false
   /// The window as the app was left, for a page saved once it's in the background.
   private var pending: (image: UIImage, date: Date)?
+  /// Lets the app be suspended again, once the page it saves as it's left has its picture.
+  private var endLeaving: (() -> Void)?
 
   /// Watches for the app's window, to show the picture in it as it first appears. (Main thread.)
   func install() {
@@ -75,8 +77,10 @@ final class ZamiLaunchSnapshot {
       self.show(in: window)
     }
     center.addObserver(forName: UIApplication.willResignActiveNotification, object: nil, queue: nil) { [weak self] _ in
-      guard let self else { return }
-      self.pending = self.capture().map { ($0, Date()) }
+      self?.leave()
+    }
+    center.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: nil) { [weak self] _ in
+      self?.forgetPending()
     }
     center.addObserver(forName: UIResponder.keyboardWillShowNotification, object: nil, queue: nil) { [weak self] _ in
       self?.keyboardVisible = true
@@ -189,6 +193,25 @@ final class ZamiLaunchSnapshot {
     return drawn ? image : nil
   }
 
+  /// The app is being left: keeps its window for the page it saves on the way out, for as
+  /// long as that may take and no longer (a picture of the window is many megabytes).
+  private func leave() {
+    forgetPending()
+    guard let image = capture() else { return }
+    let date = Date()
+    pending = (image, date)
+    endLeaving = ZamiBackgroundTime.begin("launch snapshot")
+    DispatchQueue.main.asyncAfter(deadline: .now() + Self.pendingAge) { [weak self] in
+      if self?.pending?.date == date { self?.forgetPending() }
+    }
+  }
+
+  private func forgetPending() {
+    pending = nil
+    endLeaving?()
+    endLeaving = nil
+  }
+
   /// Keeps a picture of the window for the next launch, if it shows `view` whole; true if it
   /// took one. Without a new picture, the one that's kept stands in for a page that shows the
   /// same thing, and otherwise keeps only its chrome, or goes if the app looks different now.
@@ -202,9 +225,9 @@ final class ZamiLaunchSnapshot {
         image = pending.image
       }
     }
-    pending = nil
+    forgetPending()
     guard let image else {
-      files.async {
+      changeFiles {
         guard var info = self.readInfo() else { return }
         if info.look != view.look {
           // (Not even its chrome is how the app looks now.)
@@ -220,7 +243,7 @@ final class ZamiLaunchSnapshot {
     let info = Info(
       key: view.key, look: view.look, whole: true, contentTop: view.contentTop, chromeTop: view.chromeTop,
       background: view.background, width: image.size.width, height: image.size.height, scale: image.scale)
-    files.async {
+    changeFiles {
       guard let data = image.pngData() else { return }
       try? FileManager.default.createDirectory(at: self.directory, withIntermediateDirectories: true)
       // The picture goes first: until its description follows, the old one's size still fits or doesn't.
@@ -232,10 +255,19 @@ final class ZamiLaunchSnapshot {
 
   /// Forgets the picture: the account signed out. (Main thread.)
   func clear() {
-    pending = nil
-    files.async {
+    forgetPending()
+    changeFiles {
       try? FileManager.default.removeItem(at: self.infoURL)
       try? FileManager.default.removeItem(at: self.imageURL)
+    }
+  }
+
+  /// Changes the files, off the main thread, even if the app is on its way to the background.
+  private func changeFiles(_ change: @escaping () -> Void) {
+    let end = ZamiBackgroundTime.begin("launch snapshot")
+    files.async {
+      change()
+      end()
     }
   }
 

@@ -312,5 +312,7 @@ test("a page without an account keeps its fetch", () => {
 
 test("the bootstrap sends the requests before anything else", () => {
   const script = bootstrapScript({ platform: "ios", appId: "com.leonsilicon.zami", headers: [] });
-  assert.ok(script.startsWith(launchRequestsScript()));
+  const guard = script.indexOf("{") + 1;
+  assert.match(script.slice(0, guard), /window\.parent/);
+  assert.ok(script.slice(guard).startsWith(launchRequestsScript()));
 });

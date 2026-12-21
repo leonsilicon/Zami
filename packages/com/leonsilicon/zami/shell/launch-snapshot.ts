@@ -7,7 +7,7 @@
 // The shell takes one whenever the page saves what the next launch opens on, while the
 // window shows exactly that. A picture whose page has since changed keeps its chrome (the
 // tab bar), over the page's colour.
-import { processColor } from "react-native";
+import { argb } from "#color";
 import { ZamiShellNative } from "#native";
 import type { LaunchView } from "#protocol";
 
@@ -23,12 +23,6 @@ export interface LaunchWindow {
 
 function warn(error: unknown): void {
   console.warn("[zami-shell] the launch snapshot failed", error);
-}
-
-/** A colour as 0xAARRGGBB, or null if it isn't a plain one. */
-export function argb(color: string): number | null {
-  const value = processColor(color);
-  return typeof value === "number" ? value >>> 0 : null;
 }
 
 /**

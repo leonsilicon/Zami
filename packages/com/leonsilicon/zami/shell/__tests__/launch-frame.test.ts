@@ -4,12 +4,15 @@
 import assert from "node:assert/strict";
 import { createContext, runInContext } from "node:vm";
 import { test } from "vite-plus/test";
-import { bootstrapScript } from "#bootstrap";
-import { launchFrameScript, MAX_LAUNCH_PAGE_LENGTH } from "#launch-frame";
+import { launchFrameScript } from "#launch-frame";
 import { parsePageMessage } from "#protocol";
 
+/** What the shell makes of a message, once it's out of its envelope. */
+function read(message: object): unknown {
+  return parsePageMessage(JSON.stringify({ document: "page", message }))?.message ?? null;
+}
+
 const USER = "@alice:example.org";
-const BUILD = "/_app/immutable/entry/app.1.js|/_app/immutable/entry/start.1.js";
 const HOME = { roomId: "!today:example.org", spaceId: null, until: 5000, pluginId: "leon" };
 
 /** The app's shell as a page keeps it: what it showed, over its tab bar. */
@@ -25,14 +28,10 @@ const HTML =
 
 const page = {
   userId: USER,
-  build: BUILD,
   roomId: HOME.roomId,
-  home: true,
   homeKey: JSON.stringify(HOME),
   until: 5000,
   width: 390,
-  height: 844,
-  savedAt: 1000,
   html: HTML,
   styles: [".leon-home {}"],
   stylesheets: ["/_app/immutable/assets/app.css"],
@@ -183,7 +182,8 @@ interface Launch {
   search?: string;
   activeUserId?: string | null;
   homes?: Record<string, unknown>;
-  entries?: string[];
+  /** Leaves the page the frame was drawn from in the window's `page`. */
+  keep?: boolean;
 }
 
 interface Frame {
@@ -199,6 +199,7 @@ interface Frame {
 
 function launch(saved: unknown, options: Launch = {}) {
   const posted: unknown[] = [];
+  const timers: (() => void)[] = [];
   const root = new FakeElement("html");
   const head = new FakeElement("head");
   const body = new FakeElement("body");
@@ -215,11 +216,6 @@ function launch(saved: unknown, options: Launch = {}) {
     }),
     zami_home: JSON.stringify(options.homes ?? { [USER]: HOME }),
   };
-  const entries = options.entries ?? [
-    "/_app/immutable/entry/start.1.js",
-    "/_app/immutable/chunks/a.js",
-    "/_app/immutable/entry/app.1.js",
-  ];
   const window: Record<string, unknown> = {
     JSON,
     URL,
@@ -231,14 +227,15 @@ function launch(saved: unknown, options: Launch = {}) {
     Date: { now: () => options.now ?? 2000 },
     Element: FakeElement,
     addEventListener: () => {},
-    setTimeout: () => 0,
+    removeEventListener: () => {},
+    setTimeout: (callback: () => void) => timers.push(callback),
     clearTimeout: () => {},
     requestAnimationFrame: (callback: () => void) => callback(),
     performance: { mark: () => {} },
     innerWidth: options.width ?? 390,
     location: { href: "zami://localhost/", search: options.search ?? "" },
     localStorage: { getItem: (key: string) => storage[key] ?? null },
-    ReactNativeWebView: { postMessage: (raw: string) => posted.push(parsePageMessage(raw)) },
+    __zamiShell: { post: (message: object) => posted.push(read(message)) },
     document: {
       body,
       head,
@@ -246,17 +243,18 @@ function launch(saved: unknown, options: Launch = {}) {
       activeElement: null,
       createElement: (tag: string) => new FakeElement(tag),
       querySelector: (selector: string) => root.querySelector(selector),
-      querySelectorAll: (selector: string) =>
-        selector.includes("modulepreload")
-          ? entries.map((href) => ({ href }))
-          : root.querySelectorAll(selector),
+      querySelectorAll: (selector: string) => root.querySelectorAll(selector),
       addEventListener: () => {},
     },
   };
   window.window = window;
-  runInContext(launchFrameScript(JSON.stringify(saved)), createContext(window));
+  const script = launchFrameScript(options.keep ? "(window.page = PAGE)" : JSON.stringify(saved));
+  runInContext(
+    script.replace("PAGE", () => JSON.stringify(saved)),
+    createContext(window),
+  );
   const frame = window.__zamiLaunch as Frame | null | undefined;
-  return { frame, posted, body, root, head, meta, window };
+  return { frame, posted, timers, body, root, head, meta, window };
 }
 
 /** The frame's element for `selector`. */
@@ -296,12 +294,6 @@ test("what was scrolled is put where it was, and a conversation at its newest me
   // (Its end, wherever that is at this launch's height.)
   assert.equal(timeline?.scrollTop, 900);
   assert.deepEqual([list?.scrollTop, list?.scrollLeft], [120, 5]);
-});
-
-test("another build's page is drawn too", () => {
-  // (An update is when a launch has the most to load.)
-  const { frame } = launch(page, { entries: ["/_app/immutable/entry/app.2.js"] });
-  assert.equal(frame?.chrome, false);
 });
 
 test("the app takes the frame off", () => {
@@ -401,38 +393,51 @@ test("signing in or adding an account shows the sign-in form, not the page", () 
   assert.deepEqual(launch(page, { search: "?add" }).posted, UNDRAWN);
 });
 
-test("the bootstrap carries the saved page, and nothing without one", () => {
-  const config = { platform: "ios", appId: "com.leonsilicon.zami", headers: [] };
-  const plain = bootstrapScript(config);
-  assert.equal(bootstrapScript({ ...config, launchPage: null }), plain);
-  const withPage = bootstrapScript({ ...config, launchPage: JSON.stringify(page) });
-  assert.ok(withPage.startsWith(plain));
-  assert.ok(withPage.endsWith(launchFrameScript(JSON.stringify(page))));
-  // A page that isn't one, or is too large to be worth reading at every launch, is left out.
-  assert.equal(launchFrameScript(""), "");
-  assert.equal(launchFrameScript("x".repeat(MAX_LAUNCH_PAGE_LENGTH + 1)), "");
-  assert.equal(launch("not a page").frame, undefined);
-  assert.deepEqual(launch("not a page").posted, UNDRAWN);
+test("the page's text isn't kept once it's drawn", () => {
+  const saved = structuredClone(page);
+  const { window } = launch(saved, { keep: true });
+  const drawn = window.page as typeof page;
+  assert.deepEqual([drawn.html, drawn.styles.length], ["", 0]);
+});
+
+test("a launch without a page, or with something else, says there's no frame", () => {
+  for (const saved of [null, "not a page", {}]) {
+    const { frame, posted } = launch(saved);
+    assert.equal(frame, undefined);
+    assert.deepEqual(posted, UNDRAWN);
+  }
+});
+
+test("a frame the app never takes over goes by itself, later if something was typed in it", () => {
+  const { frame, timers } = launch(page);
+  assert.ok(frame?.composer);
+  frame.composer.children = [];
+  frame.composer.textContent = "Typed";
+  assert.equal(timers.length, 1);
+  timers[0]!();
+  assert.equal(frame.element.removed, false);
+  timers[1]!();
+  assert.equal(frame.element.style.opacity, "0");
+
+  const untouched = launch(page);
+  untouched.timers[0]!();
+  assert.equal(untouched.frame?.element.style.opacity, "0");
 });
 
 test("the page's launch messages are read", () => {
-  assert.deepEqual(parsePageMessage('{"type":"zami","event":"launchPage","page":"{}"}'), {
-    type: "zami",
-    event: "launchPage",
-    page: "{}",
-  });
-  assert.deepEqual(parsePageMessage('{"type":"zami","event":"launchPage","page":null}'), {
-    type: "zami",
-    event: "launchPage",
-    page: null,
-  });
-  assert.equal(parsePageMessage('{"type":"zami","event":"launchPage","page":1}'), null);
-  for (const event of ["launchDrawn", "launchUndrawn"]) {
-    assert.deepEqual(parsePageMessage(JSON.stringify({ type: "zami", event })), {
-      type: "zami",
-      event,
-    });
-  }
+  const messages = [
+    { type: "zami", event: "launchPage", page: "{}" },
+    { type: "zami", event: "launchPage", page: null },
+    { type: "zami", event: "launchDrawn" },
+    { type: "zami", event: "launchUndrawn" },
+    { type: "zami", event: "roomInView", roomId: "!a:example.org" },
+    { type: "zami", event: "roomInView", roomId: null },
+  ];
+  for (const message of messages) assert.deepEqual(read(message), message);
+  assert.equal(read({ type: "zami", event: "launchPage", page: 1 }), null);
+  assert.equal(read({ type: "zami", event: "constructor" }), null);
+  // Everything comes in an envelope that says which document it's from.
+  assert.equal(parsePageMessage(JSON.stringify(messages[0])), null);
 });
 
 test("a saved page comes with what the app shows, for the shell's picture of it", () => {
@@ -445,21 +450,21 @@ test("a saved page comes with what the app shows, for the shell's picture of it"
     background: "#fff",
   };
   const message = { type: "zami", event: "launchPage", page: "{}", view };
-  assert.deepEqual(parsePageMessage(JSON.stringify(message)), message);
+  assert.deepEqual(read(message), message);
   // An app without a tab bar has no chrome to keep.
-  assert.deepEqual(
-    parsePageMessage(JSON.stringify({ ...message, view: { ...view, chromeTop: null } })),
-    { ...message, view: { ...view, chromeTop: null } },
-  );
+  assert.deepEqual(read({ ...message, view: { ...view, chromeTop: null } }), {
+    ...message,
+    view: { ...view, chromeTop: null },
+  });
   // What isn't a view is left out, and no page has none.
   const { view: _, ...bare } = message;
-  assert.deepEqual(parsePageMessage(JSON.stringify({ ...message, view: { key: 1 } })), bare);
-  assert.deepEqual(parsePageMessage(JSON.stringify({ ...message, page: null })), {
+  assert.deepEqual(read({ ...message, view: { key: 1 } }), bare);
+  assert.deepEqual(read({ ...message, page: null }), {
     ...bare,
     page: null,
   });
   // The page stays and what's over it changes: a dialog went.
   const later = { type: "zami", event: "launchView", view: { ...view, shown: false } };
-  assert.deepEqual(parsePageMessage(JSON.stringify(later)), later);
-  assert.equal(parsePageMessage('{"type":"zami","event":"launchView"}'), null);
+  assert.deepEqual(read(later), later);
+  assert.equal(read({ type: "zami", event: "launchView" }), null);
 });

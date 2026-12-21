@@ -21,6 +21,8 @@ import {
 } from "#launch-page";
 import LaunchSplash from "#launch-splash";
 import { importModule, requireModule } from "#registry";
+import { reportRoomInView } from "#room-in-view";
+import { inShell, postToShell } from "#shell-channel";
 import { inUse, watchInput } from "#turns";
 
 /** The app's shell has drawn what the frame shows once nothing in it has changed for this long, */
@@ -49,6 +51,8 @@ const SAVE_RETRY_MS = 400;
 const MAX_PAGE_LENGTH = 2_800_000;
 /** Zami's tab bar (navigation.css): the chrome every launch of an account opens with. */
 const CHROME = ".zami-tab-bar";
+/** On the page's root while the keyboard is up (the shell puts it there): no tab bar then. */
+const KEYBOARD = "data-zami-keyboard";
 /** The tab a launch opens on (the `zam.tab-navigation` codemod's `interfaceState.zamiTab`). */
 const LAUNCH_TAB = "home";
 
@@ -71,7 +75,6 @@ interface LaunchFrame {
 
 declare global {
   var __zamiLaunch: LaunchFrame | null | undefined;
-  var ReactNativeWebView: { postMessage(message: string): void } | undefined;
 }
 
 interface Account {
@@ -116,15 +119,6 @@ function mark(step: string): void {
   } catch {
     // No performance timeline: nothing to measure with.
   }
-}
-
-/** This build of the web app: its entry chunks, whose names are hashes of their content. */
-function buildKey(): string {
-  return [...document.querySelectorAll<HTMLLinkElement>('link[rel="modulepreload"]')]
-    .map((link) => new URL(link.href, location.href).pathname)
-    .filter((path) => path.includes("/entry/"))
-    .toSorted()
-    .join("|");
 }
 
 /** The app's shell, once it has mounted. */
@@ -197,17 +191,11 @@ interface LaunchView {
  * has), and what the app shows of it now.
  */
 function postLaunchPage(page: string | null | undefined, view?: LaunchView): void {
-  try {
-    globalThis.ReactNativeWebView?.postMessage(
-      JSON.stringify(
-        page === undefined
-          ? { type: "zami", event: "launchView", view }
-          : { type: "zami", event: "launchPage", page, view },
-      ),
-    );
-  } catch (error) {
-    console.warn("[zami] couldn't save the launch page", error);
-  }
+  postToShell(
+    page === undefined
+      ? { type: "zami", event: "launchView", view }
+      : { type: "zami", event: "launchPage", page, view },
+  );
 }
 
 /** How many points of the window, across and down, are tried for something over the app. */
@@ -392,8 +380,9 @@ function whenShellReady(frame: LaunchFrame, done: (app: HTMLElement | null) => v
   setTimeout(check, 20);
 }
 
+/** The page the shell was last given (its digest: a page can be megabytes), */
 let lastSaved: string | undefined;
-/** What the shell was last told the app shows of its page. */
+/** and what it was last told the app shows of it. */
 let lastView: string | undefined;
 /**
  * The page the shell holds: whose it is (the account a frame was drawn from, or saved for
@@ -419,10 +408,22 @@ function digest(text: string): string {
   return (hash >>> 0).toString(36);
 }
 
+/** Runs `work` on the app as it is without the keyboard, which no launch has up. */
+function withoutKeyboard(work: () => void): void {
+  const root = document.documentElement;
+  if (!root.hasAttribute(KEYBOARD)) return work();
+  root.removeAttribute(KEYBOARD);
+  try {
+    work();
+  } finally {
+    root.setAttribute(KEYBOARD, "");
+  }
+}
+
 /** Saves the app as it is now: the page the next launch opens on. */
 function save(): void {
   // (Only the Zami app's shell keeps a page.)
-  if (globalThis.__zamiLaunch || !globalThis.ReactNativeWebView) return;
+  if (globalThis.__zamiLaunch || !inShell()) return;
   const app = shell();
   const userId = authModule()?.auth.userId;
   const rooms = roomsState();
@@ -452,32 +453,27 @@ function save(): void {
       chromeTop: app.querySelector(CHROME)?.getBoundingClientRect().top ?? null,
       background: dom.chromeBackground ?? getComputedStyle(app).backgroundColor,
     };
-    const shown = JSON.stringify([userId, roomId, innerWidth, dom]);
-    if (shown === lastSaved) {
-      // The same page, which the window may show differently now: a dialog over it has gone.
-      if (JSON.stringify(view) !== lastView) {
-        lastView = JSON.stringify(view);
-        postLaunchPage(undefined, view);
-      }
-      return true;
-    }
     const page: LaunchPage = {
       ...dom,
       userId,
-      build: buildKey(),
       roomId,
-      home: home !== null,
       homeKey: homeKey(localStorage, userId),
       until: home?.until ?? null,
       width: innerWidth,
-      height: innerHeight,
-      savedAt: Date.now(),
       ...(chrome ? { chrome } : {}),
     };
     const json = JSON.stringify(page);
     if (json.length > MAX_PAGE_LENGTH) return false;
-    lastSaved = shown;
-    lastView = JSON.stringify(view);
+    const saved = `${json.length}:${digest(json)}`;
+    const shown = JSON.stringify(view);
+    if (saved === lastSaved) {
+      // The same page, which the window may show differently now: a dialog over it has gone.
+      if (shown !== lastView) postLaunchPage(undefined, view);
+      lastView = shown;
+      return true;
+    }
+    lastSaved = saved;
+    lastView = shown;
     held = { userId, look: looks };
     postLaunchPage(json, view);
     mark("saved");
@@ -508,7 +504,7 @@ function startSaving(): void {
     timer = undefined;
     saved = performance.now();
     try {
-      save();
+      withoutKeyboard(save);
     } catch (error) {
       console.warn("[zami] couldn't save the launch page", error);
     }
@@ -550,6 +546,7 @@ function signalling(signal: () => void) {
 
 function onShell(): void {
   mark("shell");
+  reportRoomInView();
   const frame = globalThis.__zamiLaunch;
   if (!frame) {
     startSaving();

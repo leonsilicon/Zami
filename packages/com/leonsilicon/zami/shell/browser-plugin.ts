@@ -14,7 +14,8 @@ export const LOGIN_SCHEME = "com.leonsilicon.zami";
 
 export function createBrowserPlugin(options: { onRedirect: (url: string) => void }): ShellPlugin {
   let events: PluginEvents | null = null;
-  let open = false;
+  /** The session that's open, if one is. A session's end is told apart from the next one's. */
+  let current: symbol | null = null;
 
   async function close(): Promise<void> {
     WebBrowser.dismissAuthSession();
@@ -27,8 +28,12 @@ export function createBrowserPlugin(options: { onRedirect: (url: string) => void
       open: async ({ url, toolbarColor }) => {
         if (typeof url !== "string" || url === "")
           throw new PluginError("Must provide a URL to open");
-        if (open) await close();
-        open = true;
+        const session = Symbol("sign-in");
+        const replaces = current !== null;
+        // (Before the last one ends: its end isn't the page's to hear of, as another follows.)
+        current = session;
+        if (replaces) await close();
+        if (current !== session) return;
         // Resolves when the page is up, as Capacitor's does; the session runs on.
         void WebBrowser.openAuthSessionAsync(
           url,
@@ -42,7 +47,8 @@ export function createBrowserPlugin(options: { onRedirect: (url: string) => void
             console.warn("[zami] the sign-in browser failed", error);
           })
           .finally(() => {
-            open = false;
+            if (current !== session) return;
+            current = null;
             events?.emit("browserFinished");
           });
       },
