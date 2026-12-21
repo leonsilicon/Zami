@@ -7,10 +7,10 @@ export default function codemod(root: SgRoot): string | null {
       {
         kinds: ["function_declaration"],
         contains: "function resolveBackend(",
-        from: 'if (Capacitor.isNativePlatform() && Capacitor.getPlatform() === "android") {',
+        from: "if (Capacitor.isNativePlatform() && isMobileNative()) {",
         to: `if (
         Capacitor.isNativePlatform() &&
-        Capacitor.getPlatform() === "android" &&
+        isMobileNative() &&
         Capacitor.isPluginAvailable("NativeVault")
     ) {`,
         marker: 'Capacitor.isPluginAvailable("NativeVault")',
@@ -40,10 +40,17 @@ export default function codemod(root: SgRoot): string | null {
     // Plugin folders are picked with the WebView's file input instead.
     return editNodes(root, [
       {
+        kinds: ["import_statement"],
+        contains: 'registerPlugin } from "@capacitor/core"',
+        from: 'import { registerPlugin } from "@capacitor/core";',
+        to: 'import { Capacitor, registerPlugin } from "@capacitor/core";',
+        marker: "import { Capacitor, registerPlugin }",
+      },
+      {
         kinds: ["function_declaration"],
         contains: "function canPickAndroidFolder(",
-        from: 'return Capacitor.getPlatform() === "android";',
-        to: 'return Capacitor.getPlatform() === "android" && Capacitor.isPluginAvailable("FolderPicker");',
+        from: "return isMobileNative();",
+        to: 'return isMobileNative() && Capacitor.isPluginAvailable("FolderPicker");',
         marker: 'Capacitor.isPluginAvailable("FolderPicker")',
       },
     ]);
@@ -54,7 +61,7 @@ export default function codemod(root: SgRoot): string | null {
     return editNodes(root, [
       {
         kinds: ["function_declaration"],
-        contains: "function isAndroid(",
+        contains: "function isMobileNativePlatform(",
         from: "return Capacitor.isNativePlatform() && isMobileNative();",
         to: 'return Capacitor.isNativePlatform() && isMobileNative() && Capacitor.isPluginAvailable("GitRefs");',
         marker: 'Capacitor.isPluginAvailable("GitRefs")',

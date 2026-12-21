@@ -48,8 +48,12 @@ function holdSendsForCachedRooms(client: MatrixClient): void {
     kinds: program,
     contains: "function createAuthenticatedClient(",
     from: `    letPolicyRefusalsPassSendGate();
+    keepGameMovesInRoom();
+    applyEditsInJumpViews();
     installClient(client);`,
     to: `    letPolicyRefusalsPassSendGate();
+    keepGameMovesInRoom();
+    applyEditsInJumpViews();
     holdSendsForCachedRooms(client);
     installClient(client);`,
     marker: "    holdSendsForCachedRooms(client);\n    installClient(client);",

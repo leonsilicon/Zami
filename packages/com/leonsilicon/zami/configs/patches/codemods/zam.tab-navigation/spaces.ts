@@ -51,19 +51,23 @@ export const spaceChanges: Change[] = [
                         ? roomsState.showSpaceHome
                             ? restoreLastRoom()
                             : showSpaceHome()
-                        : setActiveSpace(item.space.roomId)}`,
+                        : setActiveSpace(item.space.roomId, undefined, {
+                              overview: settingsState.spaceClickOverview,
+                          })}`,
     `                onclick={() => {
                     if (roomsState.activeSpaceId === item.space.roomId &&
                         roomsState.spaceDrillParentId === null) {
                         if (roomsState.showSpaceHome) restoreLastRoom();
                         else showSpaceHome();
                     } else {
-                        setActiveSpace(item.space.roomId);
+                        setActiveSpace(item.space.roomId, undefined, {
+                            overview: settingsState.spaceClickOverview,
+                        });
                     }
                     onNavigate();
                 }}
                 aria-current={isActive ? "true" : undefined}`,
-    "setActiveSpace(item.space.roomId);",
+    "setActiveSpace(item.space.roomId, undefined, {",
   ],
   [
     "                {@render voiceBadge(spaceVoice, false)}",
@@ -76,13 +80,20 @@ export const spaceChanges: Change[] = [
     'class="zami-server-name">{folderName}',
   ],
   [
-    "                                onclick={() => setActiveSpace(space.roomId)}",
+    `                                onclick={() =>
+                                    setActiveSpace(space.roomId, undefined, {
+                                        overview:
+                                            settingsState.spaceClickOverview,
+                                    })}`,
     `                                onclick={() => {
-                                    setActiveSpace(space.roomId);
+                                    setActiveSpace(space.roomId, undefined, {
+                                        overview:
+                                            settingsState.spaceClickOverview,
+                                    });
                                     onNavigate();
                                 }}
                                 aria-current={isActive ? "true" : undefined}`,
-    "setActiveSpace(space.roomId);\n                                    onNavigate();",
+    "                                    setActiveSpace(space.roomId, undefined, {\n                                        overview:\n                                            settingsState.spaceClickOverview,\n                                    });\n                                    onNavigate();",
   ],
   [
     "                                {@render voiceBadge(childVoice, true)}",

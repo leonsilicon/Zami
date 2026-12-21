@@ -320,8 +320,8 @@ export default function codemod(root: SgRoot): string | null {
         "const matchesFilter = $derived",
       ],
       [
-        "                    {#if isCallEvent}\n                        {#if callSummary}",
-        '                    {#if matchesFilter}\n                        <p class="text-sm italic text-zam-textMuted">{t("zami.messageFiltered")}</p>\n                    {:else if isCallEvent}\n                        {#if callSummary}',
+        "                        {#if isCallEvent}\n                            {#if callSummary}",
+        '                        {#if matchesFilter}\n                            <p class="text-sm italic text-zam-textMuted">{t("zami.messageFiltered")}</p>\n                        {:else if isCallEvent}\n                            {#if callSummary}',
         't("zami.messageFiltered")',
       ],
       [

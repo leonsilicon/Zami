@@ -94,9 +94,14 @@ export default function codemod(root: SgRoot): string | null {
         "zami-room-list-scroll",
       ],
       [
-        'class="mb-2 w-full flex items-center',
-        'class="zami-nav-row mb-2 w-full flex items-center',
-        "zami-nav-row",
+        'class="mb-2 w-full flex items-center gap-2 pe-2 py-1.5 transition-colors text-start text-zam-textSecondary',
+        'class="zami-nav-row mb-2 w-full flex items-center gap-2 pe-2 py-1.5 transition-colors text-start text-zam-textSecondary',
+        "zami-nav-row mb-2 w-full flex items-center gap-2 pe-2 py-1.5 transition-colors text-start text-zam-textSecondary",
+      ],
+      [
+        'class="mb-2 w-full flex items-center gap-2 pe-2 py-1.5 transition-colors text-start"',
+        'class="zami-nav-row mb-2 w-full flex items-center gap-2 pe-2 py-1.5 transition-colors text-start"',
+        'zami-nav-row mb-2 w-full flex items-center gap-2 pe-2 py-1.5 transition-colors text-start"',
       ],
       [
         `style={roomsState.showInbox\n                    ? "${selection}`,
@@ -176,17 +181,39 @@ export default function codemod(root: SgRoot): string | null {
     ]);
   }
 
+  if (file.endsWith("/HomeLandingPanel.svelte")) {
+    return edits([
+      [
+        'class="h-12 flex items-center gap-2 px-3 border-b border-zam-backgroundTertiary shrink-0"',
+        'class="zami-view-header h-12 flex items-center gap-2 px-3 border-b border-zam-backgroundTertiary shrink-0"',
+        "zami-view-header",
+      ],
+      [
+        `            <!-- Zam foreground mark, muted. Inline so it inherits currentColor. -->
+            <svg
+                class="w-24 h-24 sm:w-32 sm:h-32 text-zam-textMuted opacity-40 shrink-0"
+                viewBox="0 0 566.92913 566.92915"
+                fill="currentColor"
+                aria-hidden="true"
+                focusable="false"
+            >
+                <path
+                    fill-rule="evenodd"
+                    d="M 283.46456,60 C 126.91017,60 0,158.78512 0,280.6632 0,402.45054 126.72349,501.17672 283.11727,501.32356 v 0.006 h 0.34729 94.49007 188.97451 l -102.06,-51.12318 c 62.35818,-40.47611 102.06,-101.3911 102.06,-169.54284 0,-121.87812 -126.91019,-220.663242 -283.46458,-220.663242 z M 157.52015,186.06018 c 17.50204,0 31.68869,14.18668 31.68869,31.68869 0,17.50205 -14.18665,31.6887 -31.68869,31.6887 -17.50205,0 -31.68869,-14.18665 -31.68869,-31.6887 0,-17.50201 14.18664,-31.68869 31.68869,-31.68869 z m 252.0074,0 c 17.44424,0 31.57294,14.18665 31.57294,31.68869 0,17.50206 -14.1287,31.6887 -31.57294,31.6887 -17.44421,0 -31.57292,-14.18664 -31.57292,-31.6887 0,-17.50204 14.12871,-31.68869 31.57292,-31.68869 z M 189.21449,312.12035 H 377.949 c 8e-5,0.0389 0.006,0.0769 0.006,0.1158 0,34.6764 -42.25363,62.80137 -94.37431,62.80137 -52.12064,2e-5 -94.37149,-28.12497 -94.37149,-62.80137 0,-0.0389 0.006,-0.0769 0.006,-0.1158 z"
+                />
+            </svg>`,
+        '            <span class="zami-wordmark-mark" aria-hidden="true"></span>',
+        '<span class="zami-wordmark-mark" aria-hidden="true"></span>',
+      ],
+    ]);
+  }
+
   if (file.endsWith("/AppShell.svelte")) {
     return edits([
       [
         '            : "Zam"}</title',
         '            : "Zami"}</title',
         '            : "Zami"}</title',
-      ],
-      [
-        '<span class="text-5xl font-bold text-zam-textMuted"\n                            >#</span\n                        >',
-        '<span class="zami-wordmark-mark" aria-hidden="true"></span>',
-        '<span class="zami-wordmark-mark" aria-hidden="true"></span>',
       ],
       [
         'class="relative flex flex-col flex-shrink-0 min-h-0"',
