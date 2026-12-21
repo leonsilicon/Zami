@@ -2,10 +2,10 @@
 // (`vpx _web build`, which only rebuilds what changed) and puts it in the app as
 // `zami-web/`, where the shell's native module serves it from.
 import { join, relative, resolve } from "node:path";
-import configPlugins, { type ConfigPlugin } from "expo/config-plugins";
+import configPlugins, { type AndroidManifest, type ConfigPlugin } from "expo/config-plugins";
 
 // expo/config-plugins is CommonJS: its names come off the default export.
-const { withAppBuildGradle, withXcodeProject } = configPlugins;
+const { withAndroidManifest, withAppBuildGradle, withXcodeProject } = configPlugins;
 
 const PHASE_NAME = "[Zami] Bundle Zam's web app";
 const GRADLE_MARKER = "// Zami: Zam's web app";
@@ -96,5 +96,53 @@ android.sourceSets.main.assets.srcDirs += [file(${JSON.stringify(relative(appDir
     return config;
   });
 
-/** Builds Zam's web app with each native build and bundles it as `zami-web/`. */
-export const withZamiShell: ConfigPlugin = (config) => withWebAppAndroid(withWebAppIos(config));
+const STARTUP_PROVIDER = "androidx.startup.InitializationProvider";
+const EMOJI_INITIALIZER = "androidx.emoji2.text.EmojiCompatInitializer";
+
+interface StartupProvider {
+  $: Record<string, string>;
+  "meta-data"?: { $: Record<string, string> }[];
+}
+
+/**
+ * Keeps AppCompat's emoji2 from starting itself at launch. It asks Google Play services for
+ * an emoji font, and Android kills an app that's using a provider whose process dies, so
+ * Play services restarting could close Zami. The web view draws Zam's emoji without it.
+ */
+export function withoutEmojiFont(manifest: AndroidManifest): AndroidManifest {
+  const application = manifest.manifest.application?.[0] as
+    | { provider?: StartupProvider[] }
+    | undefined;
+  if (!application) throw new Error("The Android manifest has no application");
+  const providers = (application.provider ??= []);
+  let startup = providers.find(({ $ }) => $["android:name"] === STARTUP_PROVIDER);
+  if (!startup) {
+    startup = {
+      $: {
+        "android:name": STARTUP_PROVIDER,
+        "android:authorities": "${applicationId}.androidx-startup",
+        "android:exported": "false",
+        "tools:node": "merge",
+      },
+    };
+    providers.push(startup);
+  }
+  const initializers = (startup["meta-data"] ??= []);
+  if (!initializers.some(({ $ }) => $["android:name"] === EMOJI_INITIALIZER)) {
+    initializers.push({ $: { "android:name": EMOJI_INITIALIZER, "tools:node": "remove" } });
+  }
+  return manifest;
+}
+
+const withoutEmojiFontAndroid: ConfigPlugin = (config) =>
+  withAndroidManifest(config, (config) => {
+    config.modResults = withoutEmojiFont(config.modResults);
+    return config;
+  });
+
+/**
+ * Builds Zam's web app with each native build and bundles it as `zami-web/`, and keeps
+ * Android's emoji font loader off.
+ */
+export const withZamiShell: ConfigPlugin = (config) =>
+  withoutEmojiFontAndroid(withWebAppAndroid(withWebAppIos(config)));

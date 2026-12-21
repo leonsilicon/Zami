@@ -45,6 +45,10 @@ an origin of its own, through hooks the `react-native-webview` codemod adds:
 - **Android:** `https://localhost`, the origin Zam's own Capacitor app uses, from the
   WebViewClient's request interceptor.
 
+The config plugin also keeps AppCompat's emoji font loader (`emoji2`) off on Android. It asks
+Google Play services for a font at launch, and Android kills an app that's using a provider
+whose process dies, so Play services restarting could close Zami.
+
 Paths that aren't files get `index.html` (SvelteKit's static adapter), byte ranges work for
 media, and each HTML page loads two scripts before its own: `/__zami/start.js`, the
 bootstrap, and `/__zami/launch.js`, the launch frame with the page it draws. (Zam's CSP
