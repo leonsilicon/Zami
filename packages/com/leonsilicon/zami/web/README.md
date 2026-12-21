@@ -21,14 +21,16 @@ needs running by hand.
    copy.
 3. It installs Zam's dependencies from Zam's own lockfile (`npm ci`), when the lockfile
    changed.
-4. It builds with Zam's own Vite config (`vite build`), then packs the emoji images as Zam's
-   `build` script does. Zam's other build steps are for other platforms.
+4. It builds with Zam's own Vite config (`vite build`). The other steps of Zam's `build`
+   script are for other platforms.
 5. It checks that the modules the app loads as it starts were built into a few chunks
    (`chunks.ts` in `@-/com.leonsilicon.zami.plugins`), and fails if they weren't: a launch
    would load hundreds of files.
 
 A build is cached by Zam's files, the codemods and the settings, so an unchanged build is
-instant.
+instant. The cache keeps the last three builds, so going between a debug build, an App
+Store one and another checkout doesn't build again, and one build at a time has it: another
+one waits (`lock.ts`).
 
 Zam's build-time settings (`VITE_*`) come from the environment. `VITE_PUSH_GATEWAY_URL` is
 `EXPO_PUBLIC_PUSH_GATEWAY_URL`, or Zami's own gateway (`zami-push.leonsilicon.com`).

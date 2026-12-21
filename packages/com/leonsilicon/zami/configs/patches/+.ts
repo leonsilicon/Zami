@@ -5,6 +5,7 @@ export {
   codemodsHash,
   discoverCodemods,
   runCodemod,
+  runEach,
   sourceCodemods,
   type Codemod,
 } from "#codemods";

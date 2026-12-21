@@ -255,7 +255,7 @@ export async function captureScreenshots(options: {
   const output = mkdtempSync(join(out, `${prefix}-`));
   const temp = mkdtempSync(join(tmpdir(), "zami-screenshot-"));
   try {
-    const assets = buildWeb({ root, outDir: buildDir, screenshots: true }).dir;
+    const assets = (await buildWeb({ root, outDir: buildDir, screenshots: true })).dir;
     const app = simulatorCopy(source, temp, assets);
     for (const { target, device } of selected) {
       const targetDir = join(output, target);

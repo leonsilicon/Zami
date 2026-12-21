@@ -78,7 +78,7 @@ export async function runMaestro(options: MaestroOptions): Promise<number> {
 
   const results: FlowResult[] = [];
   try {
-    installApp(platform, device, appDir, options);
+    await installApp(platform, device, appDir, options);
     metro = await Metro.ensure(appDir, options.metroPort, join(runDir, "metro.log"));
     console.log(
       metro.owned
@@ -128,17 +128,17 @@ function assertMaestroInstalled(): void {
  * device has no copy at all. Without a build of its own, a run uses whatever copy is
  * installed, which may come from another checkout.
  */
-function installApp(
+async function installApp(
   platform: Platform,
   device: string,
   appDir: string,
   options: MaestroOptions,
-): void {
+): Promise<void> {
   const isInstalled = (): boolean =>
     platform === "ios" ? ios.isInstalled(device, APP_ID) : android.isInstalled(device, APP_ID);
-  const build = (): void => {
+  const build = async (): Promise<void> => {
     console.log(`Building and installing the app (expo run:${platform} --no-bundler)`);
-    const code = runDev(platform, ["--no-bundler", "--device", device], options.cwd);
+    const code = await runDev(platform, ["--no-bundler", "--device", device], options.cwd);
     if (code !== 0 || !isInstalled()) throw new Error(`Building the app for ${platform} failed`);
   };
 
@@ -153,7 +153,7 @@ function installApp(
       `warning: this checkout has no ${platform} build of the app, so the run uses the copy already installed on ${device}. Pass --build to build this checkout's.`,
     );
   } else {
-    build();
+    await build();
   }
 }
 

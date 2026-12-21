@@ -11,14 +11,14 @@ import { discoverCodemods, runCodemod } from "#codemods";
 
 let soundEffects: string;
 
-beforeAll(() => {
+beforeAll(async () => {
   const codemod = discoverCodemods().find(({ name }) => name === "zam.call-audio-cleanup")!;
   const source = "src/lib/audio/soundEffects.ts";
   const dir = mkdtempSync(join(tmpdir(), "zami-call-audio-"));
   try {
     const file = join(dir, "soundEffects.ts");
     writeFileSync(file, readZamFile(repoRoot(), source));
-    runCodemod(codemod, file, "typescript");
+    await runCodemod(codemod, file, "typescript");
     soundEffects = stripTypeScriptTypes(readFileSync(file, "utf8")).replace(/^export /gm, "");
   } finally {
     rmSync(dir, { recursive: true, force: true });

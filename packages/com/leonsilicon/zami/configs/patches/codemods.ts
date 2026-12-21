@@ -8,11 +8,13 @@
 // - a source tree in the repository (upstream Zam's): applied to a copy of it at build time
 //   (@-/com.leonsilicon.zami.web), so the tree in the repository stays exactly upstream's;
 // - an npm package: turned into a bun patch (npm.ts), as Haniverse does.
-import { spawnSync } from "node:child_process";
+import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
+import { availableParallelism } from "node:os";
 import { dirname, join } from "node:path";
+import { promisify } from "node:util";
 import { REFLOWED_PREFIX } from "@-/com.leonsilicon.zami.configs.patches.codemods";
 import { parsePatchConfig, type PatchBundle, type PatchConfig } from "#patch-config";
 
@@ -53,18 +55,59 @@ export function sourceCodemods(source: string, dir = CODEMODS_DIR): Codemod[] {
   );
 }
 
-/** Changes whenever one of `codemods` does: part of what a patched build is cached by. */
-export function codemodsHash(codemods: Codemod[]): string {
+/**
+ * Changes whenever one of `codemods` does, or what they're all written with (jssg.ts and
+ * anchor.ts beside them): part of what a patched build is cached by.
+ */
+export function codemodsHash(codemods: Codemod[], dir = CODEMODS_DIR): string {
   const hash = createHash("sha256");
+  const add = (from: string): void => {
+    for (const name of readdirSync(from).toSorted()) {
+      if (!name.endsWith(".ts") && !name.endsWith(".json")) continue;
+      hash
+        .update(name)
+        .update("\0")
+        .update(readFileSync(join(from, name)))
+        .update("\0");
+    }
+  };
+  if (existsSync(dir)) add(dir);
   for (const codemod of codemods) {
     hash.update(codemod.name).update("\0");
-    for (const name of readdirSync(codemod.dir).toSorted()) {
-      const path = join(codemod.dir, name);
-      if (name.endsWith(".ts") || name.endsWith(".json"))
-        hash.update(name).update(readFileSync(path));
-    }
+    add(codemod.dir);
   }
   return hash.digest("hex").slice(0, 16);
+}
+
+/** How many codemods run at once: each is a process of its own, and this isn't all there is. */
+const CONCURRENCY = Math.max(2, Math.min(8, Math.floor(availableParallelism() / 2)));
+
+/** `run` of every item, a few at a time; the results, or errors, in the items' order. */
+export async function runEach<Item, Result>(
+  items: readonly Item[],
+  run: (item: Item) => Promise<Result>,
+  concurrency = CONCURRENCY,
+): Promise<PromiseSettledResult<Result>[]> {
+  const results: PromiseSettledResult<Result>[] = [];
+  let next = 0;
+  const work = async (): Promise<void> => {
+    for (let index = next++; index < items.length; index = next++) {
+      [results[index]] = (await Promise.allSettled([run(items[index]!)])) as [
+        PromiseSettledResult<Result>,
+      ];
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(concurrency, items.length) }, work));
+  return results;
+}
+
+/** The results, or one error with every failure's message. */
+function allOf<Result>(results: PromiseSettledResult<Result>[]): Result[] {
+  const errors = results.flatMap((result) =>
+    result.status === "rejected" ? [(result.reason as Error).message] : [],
+  );
+  if (errors.length > 0) throw new Error(errors.join("\n\n"));
+  return results.map((result) => (result as PromiseFulfilledResult<Result>).value);
 }
 
 function codemodCli(): string {
@@ -76,8 +119,12 @@ function codemodCli(): string {
  * Runs one codemod on one file, in place. Returns the anchors it matched only with
  * whitespace ignored (upstream reindented or rewrapped them), to be refreshed.
  */
-export function runCodemod(codemod: Codemod, file: string, language: string): string[] {
-  const result = spawnSync(
+export async function runCodemod(
+  codemod: Codemod,
+  file: string,
+  language: string,
+): Promise<string[]> {
+  const { stdout } = await promisify(execFile)(
     process.execPath,
     [
       codemodCli(),
@@ -94,12 +141,14 @@ export function runCodemod(codemod: Codemod, file: string, language: string): st
       codemod.codemodPath,
     ],
     { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 },
-  );
-  if (result.status !== 0) {
-    const output = `${result.stdout}\n${result.stderr}`.trim().split("\n").slice(-30).join("\n");
-    throw new Error(`codemod ${codemod.name} failed on ${file}:\n${output}`);
-  }
-  return result.stdout
+  ).catch((error: Error & { stdout?: string; stderr?: string }) => {
+    const output = `${error.stdout ?? ""}\n${error.stderr || error.message}`.trim();
+    throw new Error(
+      `codemod ${codemod.name} failed on ${file}:\n${output.split("\n").slice(-30).join("\n")}`,
+      { cause: error },
+    );
+  });
+  return stdout
     .split("\n")
     .map((line) => line.trim())
     .filter((line) => line.startsWith(REFLOWED_PREFIX))
@@ -111,11 +160,18 @@ export function runCodemod(codemod: Codemod, file: string, language: string): st
  * bundle is missing or comes out unchanged: upstream moved the file, or the codemod's
  * anchors no longer match it. Returns the anchors that matched only with whitespace ignored.
  */
-export function applyCodemod(codemod: Codemod, root: string): string[] {
-  return codemod.config.bundles.flatMap((bundle) => applyToBundle(codemod, root, bundle));
+export async function applyCodemod(codemod: Codemod, root: string): Promise<string[]> {
+  const applied = await runEach(codemod.config.bundles, (bundle) =>
+    applyToBundle(codemod, root, bundle),
+  );
+  return allOf(applied).flat();
 }
 
-function applyToBundle(codemod: Codemod, root: string, bundle: PatchBundle): string[] {
+async function applyToBundle(
+  codemod: Codemod,
+  root: string,
+  bundle: PatchBundle,
+): Promise<string[]> {
   const file = join(root, bundle.path);
   if (!existsSync(file)) {
     throw new Error(
@@ -125,7 +181,7 @@ function applyToBundle(codemod: Codemod, root: string, bundle: PatchBundle): str
     );
   }
   const before = readFileSync(file);
-  const reflowed = runCodemod(codemod, file, bundle.language);
+  const reflowed = await runCodemod(codemod, file, bundle.language);
   if (readFileSync(file).equals(before)) {
     throw new Error(
       `codemod ${codemod.name} changed nothing in ${bundle.path}: what it looks for has changed ` +
@@ -135,9 +191,29 @@ function applyToBundle(codemod: Codemod, root: string, bundle: PatchBundle): str
   return reflowed.map((anchor) => `${bundle.path}: ${anchor}`);
 }
 
-/** Applies every codemod for `source` to the copy of that tree at `root`. */
-export function applySourceCodemods(source: string, root: string, dir = CODEMODS_DIR): Codemod[] {
+/**
+ * Applies every codemod for `source` to the copy of that tree at `root`. The ones that change
+ * the same file do so one after the other, by name; files are changed side by side.
+ */
+export async function applySourceCodemods(
+  source: string,
+  root: string,
+  dir = CODEMODS_DIR,
+): Promise<Codemod[]> {
   const codemods = sourceCodemods(source, dir);
-  for (const codemod of codemods) applyCodemod(codemod, root);
+  const byFile = new Map<string, { codemod: Codemod; bundle: PatchBundle }[]>();
+  for (const codemod of codemods) {
+    for (const bundle of codemod.config.bundles) {
+      const changes = byFile.get(bundle.path);
+      if (changes) changes.push({ codemod, bundle });
+      else byFile.set(bundle.path, [{ codemod, bundle }]);
+    }
+  }
+  // The files with the most to do first: one of them is what the rest wait for.
+  const files = [...byFile.values()].toSorted((a, b) => b.length - a.length);
+  const applied = await runEach(files, async (changes) => {
+    for (const { codemod, bundle } of changes) await applyToBundle(codemod, root, bundle);
+  });
+  allOf(applied);
   return codemods;
 }

@@ -16,42 +16,56 @@ import { dirname, join, resolve } from "node:path";
 // oxlint-disable-next-line flatcap/no-unresolved-imports
 import { readZamFile } from "@-/com.github.az4521.zam";
 import { repoRoot, ZAM_PATH } from "@-/com.leonsilicon.zami.paths";
-import { applyCodemod, applySourceCodemods, discoverCodemods } from "#codemods";
+import {
+  applyCodemod,
+  applySourceCodemods,
+  discoverCodemods,
+  runEach,
+  type Codemod,
+} from "#codemods";
 import { checkNpmPatch, generateNpmPatch, npmCodemods } from "#npm";
 
 const [command, ...args] = process.argv.slice(2);
 const root = repoRoot();
 
-function check(): number {
+/** Applies `codemod` to a copy of its target; returns the anchors upstream only reflowed. */
+async function checkCodemod(codemod: Codemod): Promise<string[]> {
+  const { target, bundles } = codemod.config;
+  if (target.kind === "npm") {
+    const problems = checkNpmPatch(root, codemod);
+    if (problems.length > 0) throw new Error(problems.join("\n"));
+    return [];
+  }
+  // Copy only the files it changes, using the pin for Zam.
+  const copy = mkdtempSync(join(tmpdir(), `zami-patches-${codemod.name}-`));
+  try {
+    for (const { path } of bundles) {
+      const file = join(copy, path);
+      mkdirSync(dirname(file), { recursive: true });
+      if (target.source === ZAM_PATH) writeFileSync(file, readZamFile(root, path));
+      else cpSync(join(root, target.source, path), file);
+    }
+    return await applyCodemod(codemod, copy);
+  } finally {
+    rmSync(copy, { recursive: true, force: true });
+  }
+}
+
+async function check(): Promise<number> {
+  const codemods = discoverCodemods();
+  // (Each runs on its files side by side too, so this many are a few times as many processes.)
+  const results = await runEach(codemods, checkCodemod, 2);
   let failures = 0;
-  for (const codemod of discoverCodemods()) {
-    const target = codemod.config.target;
-    let reflowed: string[] = [];
-    try {
-      if (target.kind === "source") {
-        // Copy only the files it changes, using the pin for Zam.
-        const copy = mkdtempSync(join(tmpdir(), `zami-patches-${codemod.name}-`));
-        try {
-          for (const bundle of codemod.config.bundles) {
-            const file = join(copy, bundle.path);
-            mkdirSync(dirname(file), { recursive: true });
-            if (target.source === ZAM_PATH) writeFileSync(file, readZamFile(root, bundle.path));
-            else cpSync(join(root, target.source, bundle.path), file);
-          }
-          reflowed = applyCodemod(codemod, copy);
-        } finally {
-          rmSync(copy, { recursive: true, force: true });
-        }
-      } else {
-        const problems = checkNpmPatch(root, codemod);
-        if (problems.length > 0) throw new Error(problems.join("\n"));
-      }
-      console.log(`ok    ${codemod.name}`);
+  for (const [index, result] of results.entries()) {
+    const { name } = codemods[index]!;
+    if (result.status === "fulfilled") {
+      console.log(`ok    ${name}`);
       // Upstream reindented or rewrapped these: still applied, but refresh the anchors.
-      for (const anchor of reflowed) console.log(`      reflowed anchor: ${anchor}`);
-    } catch (error) {
+      for (const anchor of result.value) console.log(`      reflowed anchor: ${anchor}`);
+    } else {
       failures++;
-      console.log(`FAIL  ${codemod.name}\n${(error as Error).message.replace(/^/gm, "      ")}`);
+      const { message } = result.reason as Error;
+      console.log(`FAIL  ${name}\n${message.replace(/^/gm, "      ")}`);
     }
   }
   return failures === 0 ? 0 : 1;
@@ -62,11 +76,11 @@ switch (command) {
     const codemods = npmCodemods().filter(
       (codemod) => args.length === 0 || args.includes(codemod.name),
     );
-    for (const codemod of codemods) console.log(`Wrote ${generateNpmPatch(root, codemod)}`);
+    for (const codemod of codemods) console.log(`Wrote ${await generateNpmPatch(root, codemod)}`);
     break;
   }
   case "check":
-    process.exit(check());
+    process.exitCode = await check();
     break;
   case "apply": {
     const [source, dir] = args;
@@ -74,7 +88,7 @@ switch (command) {
       console.error("Usage: _patches apply <source> <dir>");
       process.exit(1);
     }
-    const applied = applySourceCodemods(source, resolve(dir));
+    const applied = await applySourceCodemods(source, resolve(dir));
     console.log(`Applied ${applied.length} codemod(s) to ${dir}`);
     break;
   }

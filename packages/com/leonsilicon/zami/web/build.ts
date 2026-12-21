@@ -7,22 +7,27 @@
 // and outside any node_modules, where the codemods change it: the tree in the repository
 // stays exactly upstream's. (Node won't run TypeScript from under node_modules, which Zam's
 // build scripts import, and Vite treats such paths as dependencies.) Each step reruns only
-// when its inputs change.
-import { execFileSync, spawnSync } from "node:child_process";
+// when its inputs change, and one build at a time has the cache.
+import { execFile, execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
+  constants,
   cpSync,
   existsSync,
   lstatSync,
   mkdirSync,
   readdirSync,
   readFileSync,
+  renameSync,
   rmSync,
+  statSync,
   symlinkSync,
+  utimesSync,
   writeFileSync,
 } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, relative } from "node:path";
+import { promisify } from "node:util";
 import {
   applySourceCodemods,
   codemodsHash,
@@ -32,6 +37,7 @@ import {
 // oxlint-disable-next-line flatcap/no-unresolved-imports
 import { readZamBlobs, zamTree, type TreeEntry } from "@-/com.github.az4521.zam";
 import { repoRoot, ZAM_PATH } from "@-/com.leonsilicon.zami.paths";
+import { withLock } from "#lock";
 
 export { zamTree };
 
@@ -42,7 +48,7 @@ export const WEB_DIR_NAME = "zami-web";
  * Bump to rebuild every cached web build: anything here that changes what a build contains
  * without changing its inputs.
  */
-const BUILD_FORMAT = 2;
+const BUILD_FORMAT = 3;
 const VITE_CONFIG_FILENAME = "vite.webview.config.ts";
 
 /** `zam.zami` (@-/com.leonsilicon.zami.plugins), whose Vite plugin the build adds. */
@@ -120,12 +126,16 @@ function unstagedZamChanges(root: string): string[] {
     .filter(Boolean);
 }
 
+/** What the last export wrote: each file's mode and blob, and whether a codemod changed it. */
 const MANIFEST = ".zami-web-export.json";
 
 /**
  * Brings `dir` to exactly the files of `entries`: writes what changed since the last export,
  * and every one of `rewrite` (the files codemods change), and deletes what's gone. Leaves
  * node_modules and build output alone.
+ *
+ * A file that was in the last export's `rewrite` isn't upstream's any more, so it's written
+ * again too. An export that doesn't finish leaves no manifest: the next one writes it all.
  */
 export function exportTree(
   root: string,
@@ -141,7 +151,7 @@ export function exportTree(
   const next: Record<string, string> = {};
   const changed: TreeEntry[] = [];
   for (const entry of entries) {
-    const key = `${entry.mode}:${entry.sha}`;
+    const key = `${entry.mode}:${entry.sha}${rewrite.has(entry.path) ? ":patched" : ""}`;
     next[entry.path] = key;
     if (
       previous[entry.path] !== key ||
@@ -151,8 +161,9 @@ export function exportTree(
       changed.push(entry);
     }
   }
+  rmSync(manifestPath, { force: true });
   for (const path of Object.keys(previous)) {
-    if (!(path in next)) rmSync(join(dir, path), { force: true });
+    if (!Object.hasOwn(next, path)) rmSync(join(dir, path), { force: true });
   }
   const blobs = readZamBlobs(
     root,
@@ -185,23 +196,20 @@ function hash(...parts: (string | Buffer)[]): string {
   return sha.digest("hex").slice(0, 16);
 }
 
-function run(
+async function run(
   command: string,
   args: string[],
   cwd: string,
   env: NodeJS.ProcessEnv,
   log: (line: string) => void,
-): void {
+): Promise<void> {
   log(`$ ${command} ${args.join(" ")}`);
-  const result = spawnSync(command, args, {
-    cwd,
-    encoding: "utf8",
-    env,
-    maxBuffer: 256 * 1024 * 1024,
-  });
-  if (result.status !== 0) {
-    const output = `${result.stdout}\n${result.stderr}`.trim().split("\n").slice(-60).join("\n");
-    throw new Error(`${command} ${args.join(" ")} failed in ${cwd}:\n${output}`);
+  try {
+    await promisify(execFile)(command, args, { cwd, env, maxBuffer: 256 * 1024 * 1024 });
+  } catch (error) {
+    const { stdout = "", stderr, message } = error as Error & { stdout?: string; stderr?: string };
+    const output = `${stdout}\n${stderr || message}`.trim().split("\n").slice(-60).join("\n");
+    throw new Error(`${command} ${args.join(" ")} failed in ${cwd}:\n${output}`, { cause: error });
   }
 }
 
@@ -238,8 +246,26 @@ export interface BuildWebResult {
 
 const BUILT_MARKER = ".zami-web-build";
 
+/** How many builds the cache keeps: the debug app's, the App Store one's and a spare. */
+const KEPT_BUILDS = 3;
+
+/** Whether `dir` holds the build `version`, whole (its marker is written last). */
+function holdsBuild(dir: string, version: string): boolean {
+  const marker = join(dir, BUILT_MARKER);
+  return existsSync(marker) && readFileSync(marker, "utf8").trim() === version;
+}
+
+/** Deletes the builds that were used the longest ago, past the ones that are kept. */
+export function pruneBuilds(dir: string, kept = KEPT_BUILDS): void {
+  const builds = readdirSync(dir)
+    .map((name) => join(dir, name))
+    .map((path) => ({ path, used: statSync(path).mtimeMs }))
+    .toSorted((a, b) => b.used - a.used);
+  for (const { path } of builds.slice(kept)) rmSync(path, { recursive: true, force: true });
+}
+
 /** Builds Zam's web app (each step only when its inputs changed) and copies it to `outDir`. */
-export function buildWeb(options: BuildWebOptions = {}): BuildWebResult {
+export async function buildWeb(options: BuildWebOptions = {}): Promise<BuildWebResult> {
   const root = options.root ?? repoRoot();
   const log = options.log ?? ((line: string) => console.error(line));
   const outDir = options.outDir ?? defaultOutDir(root);
@@ -275,85 +301,99 @@ export function buildWeb(options: BuildWebOptions = {}): BuildWebResult {
     ...entries.map((entry) => `${entry.path}:${entry.mode}:${entry.sha}`),
   );
 
-  const targetMarker = join(target, BUILT_MARKER);
-  if (
-    !options.force &&
-    existsSync(targetMarker) &&
-    readFileSync(targetMarker, "utf8").trim() === version
-  ) {
-    return { dir: target, version, built: false };
-  }
+  if (!options.force && holdsBuild(target, version)) return { dir: target, version, built: false };
 
-  const src = join(cacheDir(), "src");
-  const patched = new Set(
-    codemods.flatMap((codemod) => codemod.config.bundles.map((bundle) => bundle.path)),
-  );
-  const changed = exportTree(root, entries, src, patched);
-  log(`Exported upstream Zam to ${src} (${changed} files written)`);
-  if (codemods.length > 0) {
-    applySourceCodemods(ZAM_PATH, src);
-    log(`Applied Zami's codemods to it: ${codemods.map((codemod) => codemod.name).join(", ")}`);
-  }
+  await withLock(
+    join(cacheDir(), "lock"),
+    async () => {
+      const builds = join(cacheDir(), "builds");
+      const build = join(builds, version);
+      if (options.force || !holdsBuild(build, version)) {
+        const src = join(cacheDir(), "src");
+        await buildIn(src);
+        rmSync(build, { recursive: true, force: true });
+        mkdirSync(builds, { recursive: true });
+        renameSync(join(src, "build"), build);
+      }
+      const now = new Date();
+      utimesSync(build, now, now);
+      pruneBuilds(builds);
 
-  const env: NodeJS.ProcessEnv = {
-    ...process.env,
-    ...settings,
-    ELECTRON_SKIP_BINARY_DOWNLOAD: "1",
-    CI: "1",
-    NODE_ENV: "production",
-  };
-  const lockHash = hash(
-    readFileSync(join(src, "package.json")),
-    readFileSync(join(src, "package-lock.json")),
+      rmSync(target, { recursive: true, force: true });
+      mkdirSync(outDir, { recursive: true });
+      // (The marker comes last: a copy that's cut short isn't taken for a whole one.)
+      const marker = join(build, BUILT_MARKER);
+      cpSync(build, target, {
+        recursive: true,
+        mode: constants.COPYFILE_FICLONE,
+        filter: (from) => from !== marker,
+      });
+      cpSync(marker, join(target, BUILT_MARKER));
+    },
+    () => log("Waiting for another build of the web app to finish"),
   );
-  const installedMarker = join(src, "node_modules/.zami-web");
-  if (!existsSync(installedMarker) || readFileSync(installedMarker, "utf8") !== lockHash) {
-    log("Installing Zam's dependencies (npm ci)");
-    // npm ci's devDependencies are the build's: NODE_ENV=production would leave them out.
-    run(
-      "npm",
-      ["ci", "--no-audit", "--no-fund", "--loglevel=error", "--include=dev"],
-      src,
-      { ...env, NODE_ENV: "development" },
-      log,
+  log(`Zam's web app is in ${target}`);
+  return { dir: target, version, built: true };
+
+  /** Builds the app in `src`, the cache's copy of Zam's tree, as its `build`. */
+  async function buildIn(src: string): Promise<void> {
+    const patched = new Set(
+      codemods.flatMap((codemod) => codemod.config.bundles.map((bundle) => bundle.path)),
     );
-    writeFileSync(installedMarker, lockHash);
-  }
+    const changed = exportTree(root, entries, src, patched);
+    log(`Exported upstream Zam to ${src} (${changed} files written)`);
+    if (codemods.length > 0) {
+      await applySourceCodemods(ZAM_PATH, src);
+      log(`Applied Zami's codemods to it: ${codemods.map((codemod) => codemod.name).join(", ")}`);
+    }
 
-  const buildMarker = join(src, "build", BUILT_MARKER);
-  if (
-    options.force ||
-    !existsSync(buildMarker) ||
-    readFileSync(buildMarker, "utf8").trim() !== version
-  ) {
+    const env: NodeJS.ProcessEnv = {
+      ...process.env,
+      ...settings,
+      ELECTRON_SKIP_BINARY_DOWNLOAD: "1",
+      CI: "1",
+      NODE_ENV: "production",
+    };
+    const lockHash = hash(
+      readFileSync(join(src, "package.json")),
+      readFileSync(join(src, "package-lock.json")),
+    );
+    const installedMarker = join(src, "node_modules/.zami-web");
+    if (!existsSync(installedMarker) || readFileSync(installedMarker, "utf8") !== lockHash) {
+      log("Installing Zam's dependencies (npm ci)");
+      // npm ci's devDependencies are the build's: NODE_ENV=production would leave them out.
+      await run(
+        "npm",
+        ["ci", "--no-audit", "--no-fund", "--loglevel=error", "--include=dev"],
+        src,
+        { ...env, NODE_ENV: "development" },
+        log,
+      );
+      writeFileSync(installedMarker, lockHash);
+    }
+
     log("Building Zam's web app (vite build)");
+    const output = join(src, "build");
+    rmSync(output, { recursive: true, force: true });
     writeFileSync(join(src, VITE_CONFIG_FILENAME), config);
-    run(
+    await run(
       process.execPath,
       ["node_modules/vite/bin/vite.js", "build", "--config", VITE_CONFIG_FILENAME],
       src,
       env,
       log,
     );
-    // Zam's `build` script packs the emoji images after Vite. Its other steps are for
-    // other platforms (Android's push decryption) or need a service worker, which
-    // WKWebView doesn't run for an app's own scheme.
-    run(process.execPath, ["scripts/pack-twemoji.mjs"], src, env, log);
-    checkChunks(join(src, "build"));
-    writeFileSync(buildMarker, version);
-  }
-
-  rmSync(target, { recursive: true, force: true });
-  mkdirSync(outDir, { recursive: true });
-  cpSync(join(src, "build"), target, { recursive: true });
-  cpSync(join(src, "LICENSE"), join(target, "LICENSE.txt"));
-  cpSync(join(src, "THIRD_PARTY_NOTICES.md"), join(target, "THIRD_PARTY_NOTICES.txt"));
-  if (settings.VITE_ZAMI_APP_STORE === "true") {
-    for (const directory of ["flash-sandbox", "ruffle"]) {
-      rmSync(join(target, directory), { recursive: true, force: true });
+    // The other steps of Zam's `build` script are for other platforms (the emoji images in
+    // one file for the desktop app, Android's push decryption) or need a service worker,
+    // which WKWebView doesn't run for an app's own scheme.
+    checkChunks(output);
+    cpSync(join(src, "LICENSE"), join(output, "LICENSE.txt"));
+    cpSync(join(src, "THIRD_PARTY_NOTICES.md"), join(output, "THIRD_PARTY_NOTICES.txt"));
+    if (settings.VITE_ZAMI_APP_STORE === "true") {
+      for (const directory of ["flash-sandbox", "ruffle"]) {
+        rmSync(join(output, directory), { recursive: true, force: true });
+      }
     }
+    writeFileSync(join(output, BUILT_MARKER), version);
   }
-  writeFileSync(targetMarker, version);
-  log(`Zam's web app is in ${target}`);
-  return { dir: target, version, built: true };
 }

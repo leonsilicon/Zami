@@ -82,7 +82,7 @@ export function checkNpmPatch(root: string, codemod: Codemod): string[] {
 }
 
 /** Regenerates the bun patch for `codemod`'s package. */
-export function generateNpmPatch(root: string, codemod: Codemod): string {
+export async function generateNpmPatch(root: string, codemod: Codemod): Promise<string> {
   const { npmPackage } = npmTarget(codemod);
   const { dir, version } = installedPackage(root, npmPackage);
   const relative = join("node_modules", npmPackage);
@@ -96,7 +96,7 @@ export function generateNpmPatch(root: string, codemod: Codemod): string {
           `removed upstream): update codemods/${codemod.name}/patch.json`,
       );
     }
-    runCodemod(codemod, file, bundle.language);
+    await runCodemod(codemod, file, bundle.language);
   }
   run(
     "bun",

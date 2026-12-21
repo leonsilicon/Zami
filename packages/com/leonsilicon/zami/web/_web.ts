@@ -27,13 +27,17 @@ const root = repoRoot();
 
 switch (command) {
   case "build": {
-    const result = buildWeb({ root, force: values.force });
+    const result = await buildWeb({ root, force: values.force });
     console.log(result.dir);
     break;
   }
   case "serve": {
-    const result = buildWeb({ root, force: values.force });
     const port = Number(values.port);
+    if (!Number.isInteger(port) || port < 1 || port > 65_535) {
+      console.error(`--port must be a port number, not ${values.port}`);
+      process.exit(1);
+    }
+    const result = await buildWeb({ root, force: values.force });
     await serveWeb(result.dir, port);
     console.error(`Serving ${result.dir} on http://localhost:${port}`);
     console.error(

@@ -14,4 +14,4 @@ const targets: DevTarget[] = ["ios", "android", "start"];
 const target = targets.includes(first as DevTarget) ? (first as DevTarget) : "ios";
 const args = target === first ? rest : process.argv.slice(2);
 
-process.exit(runDev(target, args));
+process.exit(await runDev(target, args));
