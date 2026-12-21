@@ -1,7 +1,7 @@
 // The Android side of a run: picking the device, installing the app, wiping its state
 // between flows and pointing it at the run's Metro.
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 function adb(serial: string, args: string[], input?: string): string {
@@ -49,6 +49,26 @@ export function findBuiltApk(appDir: string): string | undefined {
 
 export function install(serial: string, apkPath: string): void {
   adb(serial, ["install", "-r", apkPath]);
+}
+
+/** Empties the device's log, so what it holds after a flow is the flow's. */
+export function clearLog(serial: string): void {
+  spawnSync("adb", ["-s", serial, "logcat", "-b", "all", "-c"]);
+}
+
+/**
+ * Writes the device's log to `path`, with the crashes it has first, and returns those: a flow
+ * whose app is gone only says that what it looked for isn't there.
+ */
+export function saveLog(serial: string, path: string): string {
+  const read = (...args: string[]): string =>
+    spawnSync("adb", ["-s", serial, "logcat", "-d", "-v", "threadtime", ...args], {
+      encoding: "utf8",
+      maxBuffer: 64 * 1024 * 1024,
+    }).stdout ?? "";
+  const crashes = read("-b", "crash").trim();
+  writeFileSync(path, `${crashes}\n\n${read("-b", "main,system,events")}`);
+  return crashes;
 }
 
 /**

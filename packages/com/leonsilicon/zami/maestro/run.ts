@@ -91,7 +91,7 @@ export async function runMaestro(options: MaestroOptions): Promise<number> {
     for (const flow of flows) {
       if (platform === "ios") ios.resetApp(device, APP_ID);
       else android.resetApp(device, APP_ID, metro.port);
-      results.push(await runFlow(flow, device, metro.port, runDir));
+      results.push(await runFlow(flow, platform, device, metro.port, runDir));
       writeReport(runDir, platform, device, metro.port, results);
     }
   } finally {
@@ -159,6 +159,7 @@ async function installApp(
 
 async function runFlow(
   flow: Flow,
+  platform: Platform,
   device: string,
   metroPort: number,
   runDir: string,
@@ -182,6 +183,7 @@ async function runFlow(
     `--test-output-dir=${output}`,
     flow.path,
   ];
+  if (platform === "android") android.clearLog(device);
   let attempts = 1;
   let result = await runMaestroTest(args, log);
   // Maestro prints every command it runs ("Tap on …... COMPLETED"). Failing before the
@@ -193,6 +195,10 @@ async function runFlow(
     result = await runMaestroTest(args, log);
   }
   const { code } = result;
+  if (code !== 0 && platform === "android") {
+    const crashes = android.saveLog(device, join(output, "logcat.txt"));
+    if (crashes !== "") console.log(`The device logged a crash:\n${crashes.slice(0, 6000)}`);
+  }
   log.end();
   return {
     name: flow.name,
