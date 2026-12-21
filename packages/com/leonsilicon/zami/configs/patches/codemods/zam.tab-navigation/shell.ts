@@ -44,8 +44,19 @@ const tabPages = `        </div>
                         aria-current={interfaceState.zamiTab === id ? "page" : undefined}
                         onclick={() => selectZamiTab(id)}
                     >
-                        <span class="zami-tab-icon"><Icon size={20} aria-hidden="true" /></span>
+                        <span class="zami-tab-icon">
+                            <Icon size={20} aria-hidden="true" />
+                            {#if id === "notifications" && unreadMentions > 0}
+                                <span class="zami-tab-badge" aria-hidden="true">{formatMentionBadge(unreadMentions)}</span>
+                            {/if}
+                        </span>
                         <span>{t(label)}</span>
+                        {#if id === "notifications" && unreadMentions > 0}
+                            <span class="sr-only">{t("roomHeaderOverflowMenu.badgeNotifications", {
+                                count: unreadMentions,
+                                badge: formatMentionBadge(unreadMentions),
+                            })}</span>
+                        {/if}
                     </button>
                 {/each}
             </div>
@@ -58,6 +69,9 @@ export const shellChanges: Change[] = [
     '    import SpaceSidebar from "$lib/components/layout/SpaceSidebar.svelte";',
     `    import { Bell, House, Layers3, Settings, UserRound } from "lucide-svelte";
     import type { MessageKey } from "$lib/i18n";
+    import { getRooms as joinedRooms, getRoomUnreadInfo as unreadInfoOf } from "$lib/matrix/client";
+    import { getLoudCount as loudCountOf } from "$lib/stores/notifications.svelte";
+    import { formatMentionBadge, mentionCount, sumMentionCounts } from "$lib/utils/mentionCounts";
     import NotificationsPanel from "$lib/components/layout/NotificationsPanel.svelte";
     import AccountSettings from "$lib/components/settings/AccountSettings.svelte";
     import SpaceSidebar from "$lib/components/layout/SpaceSidebar.svelte";`,
@@ -74,6 +88,16 @@ export const shellChanges: Change[] = [
         { id: "settings", label: "common.settings", icon: Settings },
         { id: "profile", label: "accountSettings.profile", icon: UserRound },
     ] satisfies { id: typeof interfaceState.zamiTab; label: MessageKey; icon: typeof House }[];
+    /** Mentions nobody has read yet, over every room, as the room list counts them. */
+    const unreadMentions = $derived.by(() => {
+        void roomsState.roomsTick;
+        void roomsState.unreadTick;
+        return sumMentionCounts(
+            joinedRooms()
+                .filter((room) => !room.isSpaceRoom())
+                .map((room) => mentionCount(unreadInfoOf(room).highlight, loudCountOf(room.roomId))),
+        );
+    });
     let settingsPage: { backToCategories: () => boolean } | undefined = $state();
 
     function selectZamiTab(tab: typeof interfaceState.zamiTab) {
