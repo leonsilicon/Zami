@@ -32,7 +32,10 @@ function connectAtLaunch(
     // thread keeps it waiting for. Nothing reads them before the next launch.
     const storeClientOptions = store.storeClientOptions;
     store.storeClientOptions = (options): Promise<void> => {
-        void storeClientOptions(options);
+        // (Unwritten, the next launch starts with a sync of everything, as the SDK does then.)
+        storeClientOptions(options).catch((error: unknown) => {
+            console.warn("[client] couldn't store the client's options", error);
+        });
         return Promise.resolve();
     };
     const save = store.save.bind(store);
