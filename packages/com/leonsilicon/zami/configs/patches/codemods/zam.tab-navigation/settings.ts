@@ -94,9 +94,17 @@ export const profileChanges: Change[] = [
     "if (!untrack(() => profileOnly)) void loadQrCapabilities();",
   ],
   [
-    "        if (oauthSession) {\n            void getAccountManagementUrl()",
-    "        if (!profileOnly && oauthSession) {\n            void getAccountManagementUrl()",
-    "if (!profileOnly && oauthSession) {\n            void getAccountManagementUrl()",
+    `        void getAccountManagementUrl().then((u) => (accountUrl = u));
+        void getAccountManagementUrl("org.matrix.account_deactivate").then(
+            (u) => (deactivateUrl = u),
+        );`,
+    `        if (!profileOnly) {
+            void getAccountManagementUrl().then((u) => (accountUrl = u));
+            void getAccountManagementUrl("org.matrix.account_deactivate").then(
+                (u) => (deactivateUrl = u),
+            );
+        }`,
+    "if (!profileOnly) {\n            void getAccountManagementUrl()",
   ],
   [
     "            threePids = await getOwnThreePids().catch(() => []);",

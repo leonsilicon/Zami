@@ -288,9 +288,9 @@ export default function codemod(root: SgRoot): string | null {
       ],
       ["deactivateErase = false;", "deactivateErase = true;", "deactivateErase = true;"],
       [
-        "{#if !oauthSession || deactivateUrl || accountUrl}",
-        "{#if !oauthSession || securityLoaded}",
-        "{#if !oauthSession || securityLoaded}",
+        "{#if !providerManaged || deactivateUrl || accountUrl}",
+        "{#if !providerManaged || securityLoaded}",
+        "{#if !providerManaged || securityLoaded}",
       ],
       [
         '>{t("accountSettings.deactivateAccount")}</a\n                    >\n                {/if}',

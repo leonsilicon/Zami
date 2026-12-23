@@ -36,9 +36,9 @@ export default function codemod(root: SgRoot): string | null {
       {
         kinds: ["program"],
         contains: "async function init()",
-        from: "    await initI18n();\n}",
+        from: "    await initI18n(detectLocale(appearance?.language));\n}",
         to:
-          "    await initI18n();\n" +
+          "    await initI18n(detectLocale(appearance?.language));\n" +
           "    // Zami: the plugins that patch components load before the app's first render.\n" +
           "    await zamiInit();\n}",
         marker: "await zamiInit();",

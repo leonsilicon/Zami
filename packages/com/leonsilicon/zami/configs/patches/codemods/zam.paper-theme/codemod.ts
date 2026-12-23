@@ -94,11 +94,6 @@ export default function codemod(root: SgRoot): string | null {
         "zami-room-list-scroll",
       ],
       [
-        'class="mb-2 w-full flex items-center gap-2 pe-2 py-1.5 transition-colors text-start text-zam-textSecondary',
-        'class="zami-nav-row mb-2 w-full flex items-center gap-2 pe-2 py-1.5 transition-colors text-start text-zam-textSecondary',
-        "zami-nav-row mb-2 w-full flex items-center gap-2 pe-2 py-1.5 transition-colors text-start text-zam-textSecondary",
-      ],
-      [
         'class="mb-2 w-full flex items-center gap-2 pe-2 py-1.5 transition-colors text-start"',
         'class="zami-nav-row mb-2 w-full flex items-center gap-2 pe-2 py-1.5 transition-colors text-start"',
         'zami-nav-row mb-2 w-full flex items-center gap-2 pe-2 py-1.5 transition-colors text-start"',
