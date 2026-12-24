@@ -20,7 +20,7 @@ the app itself. Flow and JS changes need no rebuild; a native change needs a new
 (`vpx _maestro --build`).
 
 CI runs the suite on an Android emulator (`.github/workflows/zami-maestro.yml`) for
-every pull request and push to `trunk`. It uploads each run's logs and failure screenshots
+every pull request, and by hand (`gh workflow run zami-maestro.yml`). It uploads each run's logs and failure screenshots
 as the `maestro-android` artifact. To run chosen flows there, start the workflow by hand
 and list them in its `flows` input.
 

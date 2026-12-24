@@ -5,8 +5,7 @@
 name: Zami Maestro
 
 on:
-  push:
-    branches: [trunk]
+  # Not on pushes to trunk: they never run a heavy build.
   pull_request:
   workflow_dispatch:
     inputs:
