@@ -35,7 +35,7 @@ beforeAll(async () => {
     const file = join(dir, "outbox.svelte.ts");
     writeFileSync(file, readZamFile(repoRoot(), "src/lib/stores/outbox.svelte.ts"));
     await runCodemod(codemod, file, "typescript");
-    script = `${body(readZamFile(repoRoot(), "src/lib/utils/outbox.ts"))}
+    script = `${body(readZamFile(repoRoot(), "src/lib/utils/outbox.ts").toString())}
 ${body(readFileSync(file, "utf8"))}
 ({ initOutbox, queueMessage, getOutboxItems });`;
   } finally {
