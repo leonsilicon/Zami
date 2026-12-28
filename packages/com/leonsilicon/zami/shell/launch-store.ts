@@ -5,7 +5,7 @@
 //   itself, so a launch never brings it into JavaScript: it can be megabytes.
 // - The page's theme colour, for what the shell draws before the page has reported it.
 import Storage from "expo-sqlite/kv-store";
-import { LAUNCH_FRAME_SOURCE, MAX_LAUNCH_PAGE_LENGTH } from "#launch-frame";
+import { LAUNCH_FRAME_SOURCE } from "#launch-frame";
 import { ZamiShellNative } from "#native";
 
 const THEME_KEY = "zami.theme";
@@ -25,8 +25,7 @@ export function readLaunchPage(): string | null {
 
 /** Keeps `page` for the next launch; null forgets the one that's kept. */
 export function saveLaunchPage(page: string | null): void {
-  const kept = page !== null && page.length <= MAX_LAUNCH_PAGE_LENGTH ? page : null;
-  void ZamiShellNative.setLaunchPage(kept).catch((error: unknown) => {
+  void ZamiShellNative.setLaunchPage(page).catch((error: unknown) => {
     console.warn("[zami-shell] couldn't save the launch page", error);
   });
 }

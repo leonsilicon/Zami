@@ -69,7 +69,7 @@ Zam's web app registers this pusher (its `push.ts`, made this gateway's by the
 app_id  : com.leonsilicon.zami (the app's id: com.leonsilicon.zami.staging for staging)
 pushkey : the Expo push token
 data    : { url, format: "event_id_only",
-            default_payload: { zam_account, expo: { body: "New message", sound, … } } }
+            default_payload: { zam_tag, expo: { body: "New message", sound, … } } }
 ```
 
 For a push with an event, the gateway sends Expo an alert: the fields in
@@ -80,8 +80,9 @@ for a `low` push). Its `data`, which the app reads when the push is tapped, is t
 room was read elsewhere) only sets the badge.
 
 Pushes are `event_id_only`, so the gateway, Expo, Apple and Google see room and event ids
-and the account's user id, never a message. Showing the sender and the message needs code
-on the device: an iOS Notification Service Extension and an Android background task.
+and the account's random tag, never a message. (A pusher an older build registered has
+`zam_account`, the user id, instead of `zam_tag`.) Showing the sender and the message needs
+code on the device: an iOS Notification Service Extension and an Android background task.
 
 ## What it answers
 

@@ -31,9 +31,7 @@ const SOURCE = String.raw`(function () {
   var GIVE_UP_MS = 20000;
 
   function mark(step) {
-    try {
-      performance.mark("zami-connect:" + step);
-    } catch (error) {}
+    performance.mark("zami-connect:" + step);
   }
   function read(key) {
     try {
@@ -68,15 +66,14 @@ const SOURCE = String.raw`(function () {
   var base = account ? account.homeserverUrl.replace(/\/+$/, "") + "/_matrix/" : null;
   var authorization = account ? "Bearer " + account.accessToken : null;
 
-  // url → { authorization, answer }: an answer is { status, statusText, headers, text },
+  // url → { answer }: an answer is { status, statusText, headers, text },
   // or null when the request failed.
   var waiting = {};
-  var sent = [];
 
   function send(url) {
     if (waiting[url]) return;
     var controller = typeof AbortController === "function" ? new AbortController() : null;
-    var entry = { authorization: authorization, answer: null };
+    var entry = { answer: null };
     var giveUp = setTimeout(function () {
       if (controller) controller.abort();
     }, GIVE_UP_MS);
@@ -111,7 +108,6 @@ const SOURCE = String.raw`(function () {
         return answer;
       });
     waiting[url] = entry;
-    sent.push(url);
     setTimeout(function () {
       if (waiting[url] !== entry) return;
       delete waiting[url];
@@ -136,7 +132,7 @@ const SOURCE = String.raw`(function () {
       // Only ever to the account's own homeserver: the request carries its access token.
       if (typeof urls[i] === "string" && urls[i].indexOf(base) === 0) send(urls[i]);
     }
-    if (sent.length > 0) mark("sent");
+    if (Object.keys(waiting).length > 0) mark("sent");
   }
 
   // What the app asks for as it connects, for the next launch to send first.
@@ -241,7 +237,7 @@ const SOURCE = String.raw`(function () {
     if (window.fetch === fetchAtLaunch) window.fetch = nativeFetch;
   }
 
-  window.__zamiLaunchRequests = { sent: sent, waiting: waiting };
+  window.__zamiLaunchRequests = true;
   if (!account) return;
   window.fetch = fetchAtLaunch;
   sendPlanned();

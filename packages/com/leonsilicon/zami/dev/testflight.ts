@@ -60,7 +60,6 @@ export interface ExportSigning {
   identity: string;
 }
 
-/** The plist xcodebuild exports and uploads with. */
 export function exportOptions(signing: ExportSigning, upload: boolean): string {
   const options: PlistValue = {
     method: "app-store-connect",
@@ -258,7 +257,7 @@ export async function appStoreSigning(
   key: AscKey,
   teamId: string,
   bundleId: string,
-  appName = bundleId,
+  appName: string,
 ): Promise<ExportSigning> {
   const profileName = `${bundleId} App Store (_testflight)`;
   const certificates = (
@@ -328,9 +327,10 @@ export async function appStoreSigning(
   return { teamId, bundleId, profileName, identity };
 }
 
-function run(command: string, args: string[], cwd: string, env = process.env): void {
+export function run(command: string, args: string[], cwd?: string, env = process.env): void {
   console.log(`\n$ ${command} ${args.join(" ")}`);
   const result = spawnSync(command, args, { cwd, env, stdio: "inherit" });
+  if (result.error) throw result.error;
   if (result.status !== 0) throw new Error(`${command} exited with ${result.status}`);
 }
 
@@ -358,7 +358,6 @@ export async function runIosRelease(options: {
   key: AscKey;
   destination: "testflight" | "app-store" | "export";
   variant: Variant;
-  cwd?: string;
 }): Promise<string> {
   const { destination, variant, key } = options;
   if (destination === "testflight" && variant !== "staging") {
@@ -377,7 +376,7 @@ export async function runIosRelease(options: {
   }
   console.log(`Building with iOS SDK ${sdk}`);
 
-  const appDir = zamiAppDir(options.cwd);
+  const appDir = zamiAppDir();
   const iosDir = join(appDir, "ios");
   const outDir = join(appDir, ".build", "testflight");
   const archive = join(outDir, "Zami.xcarchive");

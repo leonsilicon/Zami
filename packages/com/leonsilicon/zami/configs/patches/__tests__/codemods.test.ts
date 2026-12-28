@@ -83,8 +83,7 @@ test("codemods of one file run in turn, and every failure is reported", async ()
     ["fixture.4", "nor here", "either"],
   ]) {
     mkdirSync(join(dirs, name!), { recursive: true });
-    const last = name === "fixture.4" ? "src/other.ts" : "src/greeting.ts";
-    const bundles = [last];
+    const bundles = [name === "fixture.4" ? "src/other.ts" : "src/greeting.ts"];
     writeFileSync(
       join(dirs, name!, "patch.json"),
       JSON.stringify({ source: name! < "fixture.3" ? "chain" : "drift", bundles }),

@@ -41,9 +41,6 @@ export function createPreferencesPlugin(): ShellPlugin {
       clear: async () => {
         for (const name of await ownKeys()) await Storage.removeItemAsync(name);
       },
-      // Nothing to migrate from: there was never a Cordova or Ionic store here.
-      migrate: () => ({ migrated: [], existing: [] }),
-      removeOld: () => undefined,
     },
   };
 }

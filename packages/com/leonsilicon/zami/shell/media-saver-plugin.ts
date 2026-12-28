@@ -6,15 +6,13 @@ import { ZamiShellNative } from "#native";
 
 /** A file's name alone: nothing that would make it a path, or that a file system refuses. */
 function fileName(raw: unknown): string {
-  const name = String(raw ?? "")
-    .replaceAll(/[\\/:*?"<>|\p{Cc}]/gu, "_")
-    .trim();
+  const name = (typeof raw === "string" ? raw : "").replaceAll(/[\\/:*?"<>|\p{Cc}]/gu, "_").trim();
   return name === "" || name === "." || name === ".." ? "file" : name.slice(-200);
 }
 
 /** A media type without its parameters. */
 function mediaType(raw: unknown): string {
-  const [type = ""] = String(raw ?? "").split(";");
+  const [type = ""] = typeof raw === "string" ? raw.split(";") : [];
   return type.trim().toLowerCase() || "application/octet-stream";
 }
 

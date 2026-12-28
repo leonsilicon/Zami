@@ -6,7 +6,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 
 /** The simulator runs use unless `--device` names another; created on first use. */
-export const SIMULATOR_NAME = "zami-maestro";
+const SIMULATOR_NAME = "zami-maestro";
 
 interface SimDevice {
   udid: string;
@@ -39,8 +39,8 @@ function listDevices(): SimDevice[] {
     .filter((device) => device.isAvailable);
 }
 
-/** Creates a simulator named `name`: the newest iPhone on the newest iOS runtime. */
-function createSimulator(name = SIMULATOR_NAME): string {
+/** Creates the `zami-maestro` simulator: the newest iPhone on the newest iOS runtime. */
+function createSimulator(): string {
   const { runtimes } = JSON.parse(simctl(["list", "runtimes", "-j"])) as {
     runtimes: SimRuntime[];
   };
@@ -56,8 +56,10 @@ function createSimulator(name = SIMULATOR_NAME): string {
       "No iOS simulator runtime with an iPhone is installed (Xcode → Settings → Components).",
     );
   }
-  console.log(`Creating the ${name} simulator (${deviceType.identifier}, iOS ${runtime.version})`);
-  return simctl(["create", name, deviceType.identifier, runtime.identifier]).trim();
+  console.log(
+    `Creating the ${SIMULATOR_NAME} simulator (${deviceType.identifier}, iOS ${runtime.version})`,
+  );
+  return simctl(["create", SIMULATOR_NAME, deviceType.identifier, runtime.identifier]).trim();
 }
 
 export interface Simulator {
@@ -71,7 +73,10 @@ export interface Simulator {
  * `zami-maestro` simulator, so a run never disturbs a simulator in use for development.
  */
 export function resolveSimulator(device: string | undefined): Simulator {
-  if (device === undefined) return ensureSimulator(SIMULATOR_NAME);
+  if (device === undefined) {
+    const existing = listDevices().find((candidate) => candidate.name === SIMULATOR_NAME);
+    return boot(existing?.udid ?? createSimulator());
+  }
   const matches = listDevices().filter(
     (candidate) => candidate.udid === device || candidate.name === device,
   );
@@ -80,13 +85,6 @@ export function resolveSimulator(device: string | undefined): Simulator {
     throw new Error(`No iOS simulator ${device} (see \`xcrun simctl list devices\`)`);
   }
   return boot(match.udid);
-}
-
-/** The simulator named `name`, created (see createSimulator) if missing, booted. */
-export function ensureSimulator(name: string): Simulator {
-  const udid =
-    listDevices().find((candidate) => candidate.name === name)?.udid ?? createSimulator(name);
-  return boot(udid);
 }
 
 function boot(udid: string): Simulator {

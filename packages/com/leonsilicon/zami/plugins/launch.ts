@@ -14,6 +14,7 @@ import {
   captureDom,
   LAUNCH_REGION,
   LAUNCH_SCROLL,
+  MESSAGE,
   SKIP,
   themeColor,
   type LaunchDom,
@@ -47,7 +48,7 @@ const SAVE_QUIET_MS = 1500;
 const SAVE_INTERVAL_MS = 60_000;
 /** A save that's due while the page is in use is tried again this much later. */
 const SAVE_RETRY_MS = 400;
-/** The largest page the shell keeps (launch-frame.ts in @-/com.leonsilicon.zami.shell). */
+/** The largest page that's kept (UTF-16 units of its JSON). */
 const MAX_PAGE_LENGTH = 2_800_000;
 /** Zami's tab bar (navigation.css): the chrome every launch of an account opens with. */
 const CHROME = ".zami-tab-bar";
@@ -59,9 +60,8 @@ const LAUNCH_TAB = "home";
 /** The launch frame the shell drew (launch-frame.ts in @-/com.leonsilicon.zami.shell). */
 interface LaunchFrame {
   element: HTMLElement;
-  /** Whose page it drew, and whether it drew only the page's chrome. */
+  /** Whose page it drew. */
   userId: string;
-  chrome: boolean;
   /** The tab that was tapped in it, if one was. */
   tab: string | null;
   composer: HTMLElement | null;
@@ -114,11 +114,7 @@ export function activeUserId(): string | null {
 
 /** A step of the launch, on the performance timeline (`zami-launch:…`). */
 function mark(step: string): void {
-  try {
-    performance.mark(`zami-launch:${step}`);
-  } catch {
-    // No performance timeline: nothing to measure with.
-  }
+  performance.mark(`zami-launch:${step}`);
 }
 
 /** The app's shell, once it has mounted. */
@@ -269,9 +265,6 @@ function carryComposer(frame: LaunchFrame, app: HTMLElement): void {
       if (!press()) setTimeout(press, 50);
     });
 }
-
-/** The messages of a timeline (Zam's MessageItem). */
-const MESSAGE = "[data-event-id]";
 
 /** How many of a room's newest messages a launch shows without scrolling, at most. */
 const SHOWN_MESSAGES = 30;

@@ -14,9 +14,6 @@
 // Like the bootstrap it follows, this is plain ES2017 in a string: it runs in the page.
 // __tests__/launch-frame.test.ts runs it against a DOM.
 
-/** The largest page the shell keeps (UTF-16 units of its JSON). */
-export const MAX_LAUNCH_PAGE_LENGTH = 3_000_000;
-
 /**
  * The function that draws a saved launch page, which is its one argument (or null). The page
  * always hears of it: `launchDrawn` once a frame has painted, `launchUndrawn` without one.
@@ -40,9 +37,7 @@ export const LAUNCH_FRAME_SOURCE = String.raw`(function (page) {
 
   if (!page || typeof page.html !== "string") return undrawn();
   function mark(step) {
-    try {
-      performance.mark("zami-launch:" + step);
-    } catch (error) {}
+    performance.mark("zami-launch:" + step);
   }
 
   // How much of the page this launch opens on: all of it ("page") for the account it was
@@ -109,10 +104,8 @@ export const LAUNCH_FRAME_SOURCE = String.raw`(function (page) {
     }
   }
 
-  var settled = false;
   function draw() {
-    if (settled || !document.body) return;
-    settled = true;
+    if (!document.body) return;
     try {
       if (!frame()) undrawn();
     } catch (error) {
@@ -204,9 +197,8 @@ export const LAUNCH_FRAME_SOURCE = String.raw`(function (page) {
 
     var launch = {
       element: element,
-      // Whose page it is, and whether only its chrome is drawn.
+      // Whose page it is.
       userId: page.userId,
-      chrome: fits === "chrome",
       composer: composer,
       composerText: text(composer),
       roomId: fits === "page" ? page.roomId : null,
@@ -314,10 +306,6 @@ export const LAUNCH_FRAME_SOURCE = String.raw`(function (page) {
       draw();
     });
     observer.observe(document.documentElement, { childList: true });
-    document.addEventListener("DOMContentLoaded", function () {
-      observer.disconnect();
-      draw();
-    });
   }
 })`;
 

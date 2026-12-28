@@ -49,7 +49,6 @@ class Host {
 
 interface Page {
   context: Context;
-  host: Host;
   bridge: Bridge;
   /** Runs page code, with Capacitor's `registerPlugin` in scope. */
   run<T>(code: string): Promise<T>;
@@ -66,14 +65,10 @@ function loadPage(from: ShellPlugin[] | Host, platform = "ios"): Page {
   const window: Record<string, unknown> = {
     console,
     setTimeout,
-    Promise,
-    JSON,
-    Error,
     ReactNativeWebView: { postMessage: (json: string) => (posted.push(json), queue.push(json)) },
     document: { readyState: "loading", addEventListener: () => {} },
   };
   window.window = window;
-  window.globalThis = window;
   const context = createContext(window);
   host.context = context;
   runInContext(
@@ -95,7 +90,6 @@ function loadPage(from: ShellPlugin[] | Host, platform = "ios"): Page {
   }
   return {
     context,
-    host,
     bridge,
     posted,
     settle,
@@ -203,7 +197,6 @@ test("listeners get events until removed, and a retained event waits for the fir
   stop();
 });
 
-/** The number of callbacks the page keeps, seen through what its `fromNative` would find. */
 const LISTEN = `
   globalThis.heard = [];
   globalThis.App = registerPlugin("App");
@@ -315,8 +308,6 @@ test("a listener that's removed leaves nothing behind in the page", async () => 
     runInContext(
       resultScript({
         callbackId: add.message.callbackId,
-        pluginId: "App",
-        methodName: "addListener",
         success: true,
         save: true,
         data: "event",

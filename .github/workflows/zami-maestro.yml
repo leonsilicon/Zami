@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       flows:
-        description: Flows to run, space-separated (e.g. `smoke toasts`). Empty runs the suite in config.yaml.
+        description: Flows to run, space-separated (e.g. `smoke register`). Empty runs the suite in config.yaml.
         required: false
         type: string
 

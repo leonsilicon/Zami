@@ -6,12 +6,7 @@ import { editNodes } from "@-/com.leonsilicon.zami.configs.patches.codemods";
  * at an origin of its own (zami://localhost on iOS, https://localhost on Android): a secure
  * context with its own storage, which a file:// URL isn't. react-native-webview has no way
  * to serve one, so it gets a hook on each platform, and the shell's native module does the
- * serving:
- *
- * - iOS: it posts `RNCWebViewWillCreateWebView` with each WKWebViewConfiguration before
- *   the WKWebView is created; the shell registers its URL scheme handler on it.
- * - Android: its WebViewClient asks `RNCWebViewClient.requestInterceptor` about each request
- *   before the network; the shell answers the ones for its origin.
+ * serving.
  */
 export default function codemod(root: SgRoot): string | null {
   const filename = root.filename();

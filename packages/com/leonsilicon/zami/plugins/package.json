@@ -20,6 +20,7 @@
     "./screenshots": "./+screenshots.ts"
   },
   "devDependencies": {
+    "@-/com.github.az4521.zam": "workspace:*",
     "@-/com.leonsilicon.zami.paths": "workspace:*",
     "@types/node": "catalog:",
     "acorn": "catalog:",

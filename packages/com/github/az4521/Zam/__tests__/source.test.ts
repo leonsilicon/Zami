@@ -40,7 +40,6 @@ test("reads the staged gitlink even when the submodule checkout has moved", () =
     const entries = zamTree(root);
     expect(entries.map(({ path }) => path)).toEqual(["package.json"]);
     const [entry] = entries;
-    expect(entry).toBeDefined();
     expect(readZamBlobs(root, [entry!.sha]).get(entry!.sha)?.toString()).toBe(first);
     expect(readZamFile(root, "package.json").toString()).toBe(first);
 

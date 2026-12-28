@@ -15,8 +15,11 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, test } from "vite-plus/test";
+// Flatcap resolves names to case-sensitive paths, but npm names use lowercase.
+// oxlint-disable-next-line flatcap/no-unresolved-imports
+import { zamTree } from "@-/com.github.az4521.zam";
 import { repoRoot } from "@-/com.leonsilicon.zami.paths";
-import { exportTree, pruneBuilds, zamTree } from "#build";
+import { exportTree, pruneBuilds } from "#build";
 import { withLock } from "#lock";
 
 const temp = mkdtempSync(join(tmpdir(), "zami-web-"));

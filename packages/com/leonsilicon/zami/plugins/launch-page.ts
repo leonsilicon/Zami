@@ -46,13 +46,13 @@ export type LaunchDom = Pick<
 /** What `captureDom` is told about the app. */
 export interface CaptureOptions {
   /** The title of the composer's send button, which the copy marks. */
-  sendTitle?: string;
+  sendTitle: string;
   /** Selects the app's chrome, which the copy marks. */
-  chrome?: string;
+  chrome: string;
   /** Keep the chrome alone: the rest keeps its boxes, without what's in them. */
   chromeOnly?: boolean;
   /** The tab a launch opens on (`data-zami-tab`), which the copy's tab bar shows as current. */
-  tab?: string;
+  tab: string;
 }
 
 const REGION = "data-zam-region";
@@ -79,7 +79,7 @@ const MAX_IMAGE_SIDE = 800;
 const ALPHA_SCAN_PIXELS = 160 * 160;
 
 /** A message of a timeline (Zam's MessageItem). */
-const MESSAGE = "[data-event-id]";
+export const MESSAGE = "[data-event-id]";
 /** A message further out of view than this many screens is kept as an empty box. */
 const MESSAGE_SCREENS = 1.5;
 
@@ -91,7 +91,7 @@ interface CaptureState {
   /** This capture's images by source and size; null for one that can't be read. */
   images: Map<string, string | null>;
   viewport: { width: number; height: number };
-  chrome: string | undefined;
+  chrome: string;
   chromeOnly: boolean;
 }
 
@@ -187,15 +187,13 @@ function copyElement(element: Element, state: CaptureState, inSvg: boolean): Ele
     copy.removeAttribute(REGION);
     copy.setAttribute(LAUNCH_REGION, region);
   }
-  if (state.chrome !== undefined) {
-    if (element.matches(state.chrome)) copy.setAttribute(LAUNCH_CHROME, "");
-    // Outside the chrome, a page of chrome alone keeps the boxes that hold the chrome in
-    // place, and nothing of what was in them.
-    else if (state.chromeOnly && !element.closest(state.chrome)) {
-      if (element.querySelector(state.chrome) === null) {
-        if (element instanceof HTMLElement) (copy as HTMLElement).style.visibility = "hidden";
-        return copy;
-      }
+  if (element.matches(state.chrome)) copy.setAttribute(LAUNCH_CHROME, "");
+  // Outside the chrome, a page of chrome alone keeps the boxes that hold the chrome in
+  // place, and nothing of what was in them.
+  else if (state.chromeOnly && !element.closest(state.chrome)) {
+    if (element.querySelector(state.chrome) === null) {
+      if (element instanceof HTMLElement) (copy as HTMLElement).style.visibility = "hidden";
+      return copy;
     }
   }
   if (element instanceof HTMLElement) {
@@ -252,9 +250,9 @@ function copyElement(element: Element, state: CaptureState, inSvg: boolean): Ele
  * The app's DOM as a launch page, or null if it's too large to keep (or, for a page of
  * chrome alone, if the app shows none).
  */
-export function captureDom(app: HTMLElement, options: CaptureOptions = {}): LaunchDom | null {
+export function captureDom(app: HTMLElement, options: CaptureOptions): LaunchDom | null {
   const { sendTitle, chrome, chromeOnly = false, tab } = options;
-  if (chromeOnly && (chrome === undefined || app.querySelector(chrome) === null)) return null;
+  if (chromeOnly && app.querySelector(chrome) === null) return null;
   const state: CaptureState = {
     imageBudget: IMAGE_BUDGET,
     images: new Map(),
@@ -271,11 +269,9 @@ export function captureDom(app: HTMLElement, options: CaptureOptions = {}): Laun
       if (button.getAttribute("title") === sendTitle) button.setAttribute(LAUNCH_SEND, "");
     }
   }
-  if (tab !== undefined) {
-    for (const button of copy.querySelectorAll(`[${LAUNCH_CHROME}] [${TAB}]`)) {
-      if (button.getAttribute(TAB) === tab) button.setAttribute("aria-current", "page");
-      else button.removeAttribute("aria-current");
-    }
+  for (const button of copy.querySelectorAll(`[${LAUNCH_CHROME}] [${TAB}]`)) {
+    if (button.getAttribute(TAB) === tab) button.setAttribute("aria-current", "page");
+    else button.removeAttribute("aria-current");
   }
   lastImages = new Map(
     [...state.images].filter((entry): entry is [string, string] => {
@@ -302,7 +298,7 @@ export function captureDom(app: HTMLElement, options: CaptureOptions = {}): Laun
   for (const { name, value } of document.documentElement.attributes) {
     if (name.startsWith("data-")) rootAttributes[name] = value;
   }
-  const bar = chrome === undefined ? null : app.querySelector(chrome);
+  const bar = app.querySelector(chrome);
   return {
     html,
     styles,
@@ -326,9 +322,4 @@ function loadedStylesheets(): Set<string> {
     if (url.origin === location.origin) paths.add(url.pathname);
   }
   return paths;
-}
-
-/** What a composer holds, as text. */
-export function composerText(composer: HTMLElement): string {
-  return composer.innerText.replace(/\n$/, "");
 }

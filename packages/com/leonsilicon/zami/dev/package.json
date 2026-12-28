@@ -18,8 +18,7 @@
   "dependencies": {
     "@-/com.leonsilicon.zami.paths": "workspace:*",
     "@-/com.leonsilicon.zami.plugins": "workspace:*",
-    "@-/com.leonsilicon.zami.web": "workspace:*",
-    "expo": "catalog:"
+    "@-/com.leonsilicon.zami.web": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "catalog:",

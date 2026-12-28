@@ -47,11 +47,6 @@ export function noteScroll(at = now()): void {
   if (at - lastInput < SCROLL_FOLLOWS_MS) lastInput = at;
 }
 
-/** When the page last took input (`performance.now()`), or -Infinity if it never did. */
-export function lastInputAt(): number {
-  return lastInput;
-}
-
 /** Whether the page is being used: it took input a moment ago. */
 export function inUse(): boolean {
   return now() - lastInput < IN_USE_MS;
@@ -148,8 +143,6 @@ export interface Pace {
 }
 
 export interface PaceOptions {
-  /** How long a slice may hold the thread (ms). */
-  slice?: number;
   /**
    * One slice in each frame the page draws, not one after the other: for work nobody is
    * waiting for, which then leaves the page at least half of every frame.
@@ -163,11 +156,11 @@ export interface PaceOptions {
  * nobody is (messages of rooms that aren't open).
  */
 export function pace(patience: number, options: PaceOptions = {}): Pace {
-  const { slice = SLICE_MS, eachFrame = false } = options;
+  const { eachFrame = false } = options;
   watchInput();
   let started = now();
   return {
-    spent: () => now() - started >= slice,
+    spent: () => now() - started >= SLICE_MS,
     async rest() {
       if (eachFrame) await frame();
       await giveWay(patience);

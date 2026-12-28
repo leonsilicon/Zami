@@ -1,4 +1,4 @@
-import type { Change } from "#codemod";
+import type { Change } from "@-/com.leonsilicon.zami.configs.patches.codemods";
 
 export const settingsChanges: Change[] = [
   [
@@ -9,17 +9,14 @@ export const settingsChanges: Change[] = [
     }
 
     let { onClose, onLogout, embedded = false }: Props = $props();`,
-    "embedded?: boolean",
   ],
   [
     "        interfaceState.settingsInitialTab,",
     "        untrack(() => embedded ? null : interfaceState.settingsInitialTab),",
-    "untrack(() => embedded ? null : interfaceState.settingsInitialTab),",
   ],
   [
     "    let dialogEl: HTMLDivElement | null = null;",
     "    let dialogEl = $state<HTMLDivElement | null>(null);",
-    "let dialogEl = $state<HTMLDivElement",
   ],
   [
     "    // A search result was chosen:",
@@ -30,12 +27,10 @@ export const settingsChanges: Change[] = [
     }
 
     // A search result was chosen:`,
-    "export function backToCategories()",
   ],
   [
     '        if (view.mode !== "detail") return;\n        untrack(() => openSubPage',
     '        if (embedded || view.mode !== "detail") return;\n        untrack(() => openSubPage',
-    'if (embedded || view.mode !== "detail")',
   ],
   [
     '<div class="fixed inset-0 z-50 flex items-center justify-center p-0 md:p-4">',
@@ -45,7 +40,6 @@ export const settingsChanges: Change[] = [
     </div>
 {:else}
 <div class="fixed inset-0 z-50 flex items-center justify-center p-0 md:p-4">`,
-    'class="zami-settings-page"',
   ],
   [
     "        use:focusTrap\n    >\n        <!-- Header.",
@@ -58,22 +52,18 @@ export const settingsChanges: Change[] = [
 
 {#snippet settingsContent()}
         <!-- Header.`,
-    "{#snippet settingsContent()}",
   ],
   [
     '            <button\n                onclick={onClose}\n                aria-label={t("appSettings.closeSettings")}',
     '            {#if !embedded}\n            <button\n                onclick={onClose}\n                aria-label={t("appSettings.closeSettings")}',
-    "{#if !embedded}\n            <button",
   ],
   [
     '            </button>\n        </div>\n\n        {#if view.mode !== "detail"}',
-    '            </button>\n            {/if}\n        </div>\n\n        {#if view.mode !== "detail"}',
     '            </button>\n            {/if}\n        </div>\n\n        {#if view.mode !== "detail"}',
   ],
   [
     "        {/if}\n    </div>\n</div>\n\n{#snippet panel(tab: SettingsTab)}",
     "        {/if}\n{/snippet}\n\n{#snippet panel(tab: SettingsTab)}",
-    "{/snippet}\n\n{#snippet panel(tab: SettingsTab)}",
   ],
 ];
 
@@ -81,17 +71,14 @@ export const profileChanges: Change[] = [
   [
     '    import { t } from "$lib/i18n";',
     '    import { untrack } from "svelte";\n    import { t } from "$lib/i18n";',
-    'import { untrack } from "svelte";',
   ],
   [
     "        onLogout: () => void;\n    }\n    let { onLogout }: Props = $props();",
     "        onLogout: () => void;\n        profileOnly?: boolean;\n    }\n    let { onLogout, profileOnly = false }: Props = $props();",
-    "profileOnly?: boolean",
   ],
   [
     "    void loadQrCapabilities();",
     "    if (!untrack(() => profileOnly)) void loadQrCapabilities();",
-    "if (!untrack(() => profileOnly)) void loadQrCapabilities();",
   ],
   [
     `        void getAccountManagementUrl().then((u) => (accountUrl = u));
@@ -104,22 +91,18 @@ export const profileChanges: Change[] = [
                 (u) => (deactivateUrl = u),
             );
         }`,
-    "if (!profileOnly) {\n            void getAccountManagementUrl()",
   ],
   [
     "            threePids = await getOwnThreePids().catch(() => []);",
     "            if (!profileOnly) threePids = await getOwnThreePids().catch(() => []);",
-    "if (!profileOnly) threePids",
   ],
   [
     '    let displayName = $state(getOwnDisplayName() ?? "");',
     '    const initialDisplayName = getOwnDisplayName() ?? "";\n    let displayName = $state(initialDisplayName);\n    let savedDisplayName = $state(initialDisplayName);',
-    "let savedDisplayName = $state",
   ],
   [
     '        displayName.trim() !== (getOwnDisplayName() ?? ""),',
     "        displayName.trim() !== savedDisplayName.trim(),",
-    "displayName.trim() !== savedDisplayName.trim()",
   ],
   [
     `            const profile = await fetchOwnProfile();
@@ -130,18 +113,12 @@ export const profileChanges: Change[] = [
                 savedDisplayName = profile.displayName ?? "";
                 if (displayName === nameAtRequest) displayName = savedDisplayName;
             }`,
-    "const nameAtRequest = savedDisplayName;",
   ],
   [
     "            await setOwnDisplayName(displayName.trim());",
     "            const name = displayName.trim();\n            await setOwnDisplayName(name);\n            savedDisplayName = name;",
-    "savedDisplayName = name;",
   ],
-  [
-    "{#if canLinkDevice || canShowQr}",
-    "{#if !profileOnly && (canLinkDevice || canShowQr)}",
-    "{#if !profileOnly && (canLinkDevice || canShowQr)}",
-  ],
+  ["{#if canLinkDevice || canShowQr}", "{#if !profileOnly && (canLinkDevice || canShowQr)}"],
   [
     `    <section>
         <p
@@ -155,35 +132,26 @@ export const profileChanges: Change[] = [
                 {t("accountSettings.profile")}
             </p>
         {/if}`,
-    "{#if !profileOnly}\n            <p class=",
   ],
   [
     '        <div class="flex items-center gap-4">\n            {#if avatarUrl}',
     '        <div class="flex flex-wrap items-center gap-4">\n            {#if avatarUrl}',
-    'class="flex flex-wrap items-center gap-4">\n            {#if avatarUrl}',
   ],
   [
     '                placeholder={t("accountSettings.yourDisplayName")}\n                class="flex-1',
     '                aria-label={t("accountSettings.yourDisplayName")}\n                placeholder={t("accountSettings.yourDisplayName")}\n                class="min-w-0 flex-1',
-    'aria-label={t("accountSettings.yourDisplayName")}',
   ],
   [
     "        avatarSrc={avatarUrl ?? null}\n    />\n\n    <section",
     "        avatarSrc={avatarUrl ?? null}\n    />\n\n    {#if !profileOnly}\n    <section",
-    "avatarSrc={avatarUrl ?? null}\n    />\n\n    {#if !profileOnly}",
   ],
-  [
-    "</div>\n\n{#if linkMode}",
-    "    {/if}\n</div>\n\n{#if linkMode}",
-    "    {/if}\n    {/if}\n</div>\n\n{#if linkMode}",
-  ],
+  ["</div>\n\n{#if linkMode}", "    {/if}\n</div>\n\n{#if linkMode}"],
 ];
 
 export const footerChanges: Change[] = [
   [
     "        onSettings: () => void;\n    }\n    let { onLogout, onSettings }: Props = $props();",
     "    }\n    let { onLogout }: Props = $props();",
-    "let { onLogout }: Props",
   ],
   [
     `    <button
@@ -213,6 +181,5 @@ export const footerChanges: Change[] = [
         </svg>
     </button>`,
     "    <!-- Bottom navigation owns Settings. -->",
-    "<!-- Bottom navigation owns Settings. -->",
   ],
 ];

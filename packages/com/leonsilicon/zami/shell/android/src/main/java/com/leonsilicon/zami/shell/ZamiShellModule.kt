@@ -2,7 +2,6 @@ package com.leonsilicon.zami.shell
 
 import android.os.Handler
 import android.os.Looper
-import expo.modules.kotlin.Promise
 import expo.modules.kotlin.exception.Exceptions
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
@@ -51,15 +50,11 @@ class ZamiShellModule : Module() {
     }
 
     // The picture a launch shows until the web view has painted: see ZamiLaunchSnapshot.
-    AsyncFunction("saveLaunchSnapshot") { view: ZamiLaunchView, promise: Promise ->
-      val context = appContext.reactContext?.applicationContext
-      if (context == null) {
-        promise.resolve(false)
-        return@AsyncFunction
+    AsyncFunction("saveLaunchSnapshot") { view: ZamiLaunchView ->
+      appContext.reactContext?.applicationContext?.let { context ->
+        main.post { ZamiLaunchSnapshot.save(appContext.currentActivity, context, view) }
       }
-      main.post {
-        ZamiLaunchSnapshot.save(appContext.currentActivity, context, view) { promise.resolve(it) }
-      }
+      Unit
     }
 
     AsyncFunction("clearLaunchSnapshot") {

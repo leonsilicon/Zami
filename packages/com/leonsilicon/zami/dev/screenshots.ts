@@ -1,4 +1,4 @@
-import { execFile, execFileSync, spawnSync } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -11,6 +11,7 @@ import {
   screenshotScenes,
 } from "@-/com.leonsilicon.zami.plugins/screenshots";
 import { buildWeb } from "@-/com.leonsilicon.zami.web";
+import { run } from "#testflight";
 
 export const screenshotTargets = {
   iphone: {
@@ -57,12 +58,6 @@ async function argent<Result>(tool: string, args = {}): Promise<Result> {
       },
     );
   }
-}
-
-function run(command: string, args: string[], cwd?: string): void {
-  const result = spawnSync(command, args, { cwd, stdio: "inherit" });
-  if (result.error) throw result.error;
-  if (result.status !== 0) throw new Error(`${command} exited with status ${result.status}`);
 }
 
 function buildSimulatorApp(appDir: string): string {
@@ -153,16 +148,15 @@ function saveScreenshot(image: string, output: string, target: ScreenshotTarget)
 const openPrompt = "Open in “Zami Screenshots”?";
 const openButtonFrame = /^  AXButton "Open"[^\n]*\(([\d.]+), ([\d.]+), ([\d.]+), ([\d.]+)\)$/m;
 
-async function confirmCaptureLink(udid: string): Promise<boolean> {
+async function confirmCaptureLink(udid: string): Promise<void> {
   // A fresh iOS simulator can ask whether to open the custom scheme. Make
   // sure the prompt belongs to our isolated app before using the AX frame.
   const { description } = await argent<{ description: string }>("describe", { udid });
-  if (!description.includes(openPrompt)) return false;
+  if (!description.includes(openPrompt)) return;
   const frame = description.match(openButtonFrame);
   if (!frame) throw new Error("The Zami Screenshots confirmation has no accessible Open button");
   const [left, top, width, height] = frame.slice(1).map(Number);
   await argent("gesture-tap", { udid, x: left! + width! / 2, y: top! + height! / 2 });
-  return true;
 }
 
 async function captureOnDevice(
@@ -255,7 +249,7 @@ export async function captureScreenshots(options: {
   const output = mkdtempSync(join(out, `${prefix}-`));
   const temp = mkdtempSync(join(tmpdir(), "zami-screenshot-"));
   try {
-    const assets = (await buildWeb({ root, outDir: buildDir, screenshots: true })).dir;
+    const assets = await buildWeb({ root, outDir: buildDir, screenshots: true });
     const app = simulatorCopy(source, temp, assets);
     for (const { target, device } of selected) {
       const targetDir = join(output, target);
@@ -266,5 +260,4 @@ export async function captureScreenshots(options: {
     rmSync(temp, { recursive: true, force: true });
   }
   console.log(`Screenshots saved in ${output}`);
-  return output;
 }

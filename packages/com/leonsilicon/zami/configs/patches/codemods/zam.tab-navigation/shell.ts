@@ -1,4 +1,4 @@
-import type { Change } from "#codemod";
+import type { Change } from "@-/com.leonsilicon.zami.configs.patches.codemods";
 
 const spaceSwitcher = `                    <SpaceSidebar onOpenSpaceSettings={openRoomSettings} />
 `;
@@ -75,7 +75,6 @@ export const shellChanges: Change[] = [
     import NotificationsPanel from "$lib/components/layout/NotificationsPanel.svelte";
     import AccountSettings from "$lib/components/settings/AccountSettings.svelte";
     import SpaceSidebar from "$lib/components/layout/SpaceSidebar.svelte";`,
-    "import { Bell, House, Layers3, Settings, UserRound }",
   ],
   [
     `    function openAppSettings() {
@@ -107,34 +106,20 @@ export const shellChanges: Change[] = [
         interfaceState.leftOpen = false;
         interfaceState.zamiTab = tab;
     }`,
-    "const zamiTabs = [",
   ],
   [
     `                if (interfaceState.modal === "app-settings") closeModal();
                 else openAppSettings();`,
     `                if (interfaceState.modal === "app-settings") closeModal();
                 else selectZamiTab(interfaceState.zamiTab === "settings" ? "home" : "settings");`,
-    "else selectZamiTab(interfaceState.zamiTab",
   ],
   [
     "            !interfaceState.isMobile ||\n            isDragging ||",
     '            !interfaceState.isMobile ||\n            interfaceState.zamiTab !== "home" ||\n            isDragging ||',
-    'interfaceState.zamiTab !== "home" ||\n            isDragging',
   ],
   [
     "            !document.fullscreenElement &&\n            dismissTopmost()\n        ) {",
     "            !document.fullscreenElement &&\n            (dismissTopmost() || settingsPage?.backToCategories())\n        ) {",
-    "(dismissTopmost() || settingsPage?.backToCategories())",
-  ],
-  [
-    "            /^[a-zA-Z0-9]$/.test(e.key) &&",
-    '            interfaceState.zamiTab === "home" &&\n            /^[a-zA-Z0-9]$/.test(e.key) &&',
-    'interfaceState.zamiTab === "home" &&\n            /^[a-zA-Z0-9]$/.test',
-  ],
-  [
-    "                !interfaceState.leftOpen)\n        ) {\n            ensureBackGuard();",
-    '                interfaceState.zamiTab !== "home" ||\n                !interfaceState.leftOpen)\n        ) {\n            ensureBackGuard();',
-    'interfaceState.zamiTab !== "home" ||\n                !interfaceState.leftOpen)',
   ],
   [
     "        if (dismissTopmost()) return true;\n        if (closeThreadPanel()) return true;",
@@ -144,32 +129,26 @@ export const shellChanges: Change[] = [
             return true;
         }
         if (closeThreadPanel()) return true;`,
-    '            selectZamiTab("home");\n            return true;',
   ],
   [
     "        reloadAccountSettings();",
-    '        interfaceState.zamiTab = "home";\n        reloadAccountSettings();',
     '        interfaceState.zamiTab = "home";\n        reloadAccountSettings();',
   ],
   [
     "            document.hasFocus() &&\n            !roomsState.showInbox",
     '            document.hasFocus() &&\n            interfaceState.zamiTab === "home" &&\n            !roomsState.showInbox',
-    'interfaceState.zamiTab === "home" &&\n            !roomsState.showInbox',
   ],
   [
     "        const openRoomId = roomsState.activeRoomId;\n        if (!openRoomId) return;",
     '        const openRoomId = roomsState.activeRoomId;\n        if (!openRoomId || interfaceState.zamiTab !== "home") return;',
-    'if (!openRoomId || interfaceState.zamiTab !== "home") return;',
   ],
   [
     '        class="flex overflow-hidden bg-zam-background animate-fade-in"\n        style="position: fixed; inset: 0;"',
     '        class="flex flex-col overflow-hidden bg-zam-background animate-fade-in"\n        style="position: fixed; inset: 0;"\n        data-zami-launch-skip={interfaceState.zamiTab === "home" ? undefined : ""}',
-    "data-zami-launch-skip={interfaceState.zamiTab",
   ],
   [
     "        {#if !interfaceState.isMobile}\n            <!-- Desktop: permanent sidebars + full-width profile footer -->",
     '        {#if interfaceState.zamiTab === "home"}\n        <div class="relative flex flex-1 min-h-0 min-w-0">\n        {#if !interfaceState.isMobile}',
-    '{#if interfaceState.zamiTab === "home"}\n        <div',
   ],
   [
     `${spaceSwitcher}                    <div class="contents" dir={uiDir}>
@@ -191,7 +170,6 @@ export const shellChanges: Change[] = [
                 <div class="contents" dir={uiDir}>
                     <!-- Desktop account switcher -->
                     <UpdateBanner />`,
-    "<!-- Desktop account switcher -->",
   ],
   [
     `${spaceSwitcher}                    <div class="contents" dir={uiDir}>
@@ -213,14 +191,12 @@ export const shellChanges: Change[] = [
                 <div class="contents" dir={uiDir}>
                     <!-- Drawer account switcher -->
                     <ProfileFooter`,
-    "<!-- Drawer account switcher -->",
   ],
   [
     `                    <ProfileFooter
                         onLogout={handleLogout}
                         onSettings={openAppSettings}
                     />`,
-    "                    <ProfileFooter onLogout={handleLogout} />",
     "                    <ProfileFooter onLogout={handleLogout} />",
   ],
   [
@@ -232,17 +208,14 @@ export const shellChanges: Change[] = [
                         }}
                     />`,
     "                    <ProfileFooter onLogout={handleLogout} />",
-    "<!-- Drawer account switcher -->\n                    <ProfileFooter onLogout={handleLogout}",
   ],
   [
     'class="fixed inset-0 z-30"\n                style="background: rgba(0,0,0,{backdropOpacity});',
-    'class="absolute inset-0 z-30"\n                style="background: rgba(0,0,0,{backdropOpacity});',
     'class="absolute inset-0 z-30"\n                style="background: rgba(0,0,0,{backdropOpacity});',
   ],
   [
     "        </main>\n\n        <!-- Settings overlay -->",
     `        </main>
 ${tabPages}        <!-- Settings overlay -->`,
-    '<nav class="zami-tab-bar"',
   ],
 ];

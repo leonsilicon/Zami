@@ -123,14 +123,11 @@ export type PageMessage =
 export interface CallError {
   message: string;
   code?: string;
-  data?: unknown;
 }
 
 /** A result for the page (`window.Capacitor.fromNative`). */
 export interface CallResult {
   callbackId: string;
-  pluginId: string;
-  methodName: string;
   success: boolean;
   /** Keep the callback for more results: a listener's events. */
   save?: boolean;
@@ -177,7 +174,7 @@ function parseCall(fields: Fields): CapacitorCall | null {
   };
 }
 
-type ZamiMessage = Exclude<PageMessage, CapacitorCall>;
+export type ZamiMessage = Exclude<PageMessage, CapacitorCall>;
 
 /** How each of the shell's own messages is read; null for one that isn't what it says. */
 const ZAMI_EVENTS: {

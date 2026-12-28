@@ -82,7 +82,6 @@ function webViewHandlers(shell: Shell, source: WebAppSource) {
     onHttpError: ({ nativeEvent: { url, statusCode } }) => {
       console.warn("[zami-shell] HTTP error", url, statusCode);
     },
-    onNavigationStateChange: (state) => shell.setCanGoBack(state.canGoBack),
     // The app's own pages and what they embed load here; any other page opens in its app.
     onShouldStartLoadWithRequest: ({ url, isTopFrame }) => {
       if (!isTopFrame || /^(?:about|data|blob):/.test(url)) return true;

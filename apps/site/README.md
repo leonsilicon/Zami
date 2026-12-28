@@ -3,8 +3,8 @@
 Zami's home page, at https://zami.leonsilicon.com: static files in `public/`, served by
 Cloudflare Workers.
 
-The app signs in as upstream Zam does (Zam's `client_uri` and its
-`moe.crafty.matrix:/oauth` redirect), so this site isn't part of signing in.
+The app gives this site as its OAuth `client_uri` (`zam.zami-oauth-client`), so signing in
+depends on its address.
 
 `public/favicon.svg` is a copy of Zam's `static/favicon.svg`, the app's icon.
 

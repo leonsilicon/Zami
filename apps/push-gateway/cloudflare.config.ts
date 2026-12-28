@@ -7,7 +7,6 @@ export default defineConfig({
   worker: {
     name: "zami-push-gateway",
     compatibilityDate: "2026-11-07",
-    compatibilityFlags: ["nodejs_compat"],
     entrypoint: "worker.ts",
     domains: ["zami-push.leonsilicon.com"],
     workersDev: false,

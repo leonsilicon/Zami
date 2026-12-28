@@ -1,5 +1,5 @@
 import type { SgRoot } from "@codemod.com/jssg-types/main";
-import { editNodes } from "@-/com.leonsilicon.zami.configs.patches.codemods";
+import { editText, type Change } from "@-/com.leonsilicon.zami.configs.patches.codemods";
 import { safetyMessages } from "#messages";
 
 const web = "@-/com.leonsilicon.zami.plugins/web";
@@ -9,28 +9,22 @@ const links = `<a href="${policy}/privacy.html" target="_blank" rel="noopener no
 
 export default function codemod(root: SgRoot): string | null {
   const file = root.filename();
-  const kinds = [String(root.root().kind())];
-  const edits = (changes: Array<[string, string, string]>) =>
-    editNodes(
-      root,
-      changes.map(([from, to, marker]) => ({ kinds, contains: from, from, to, marker })),
-    );
+  const edits = (changes: Change[]) => editText(root, changes);
 
-  const imports = (names: string): [string, string, string] => {
+  const imports = (names: string): Change => {
     const from = '<script lang="ts">';
     const declaration = `import { ${names} } from "${web}";`;
-    return [from, `${from}\n    ${declaration}`, declaration];
+    return [from, `${from}\n    ${declaration}`];
   };
 
-  const hideSetting = (key: string): [string, string, string] => {
+  const hideSetting = (key: string): Change => {
     const text = root.root().text();
     const keyIndex = text.indexOf(`t("${key}")`);
     const start = text.lastIndexOf("\n        <div\n", keyIndex);
     const end = text.indexOf("\n        </div>", keyIndex) + "\n        </div>".length;
     if (keyIndex < 0 || start < 0 || end <= start) throw new Error(`Setting moved: ${key}`);
     const from = text.slice(start, end);
-    const marker = `{#if !appStoreBuild}<!-- ${key} -->`;
-    return [from, `\n        ${marker}${from}\n        {/if}`, marker];
+    return [from, `\n        {#if !appStoreBuild}<!-- ${key} -->${from}\n        {/if}`];
   };
 
   const locale = file.match(/\/i18n\/(?:locales\/)?([a-z]+)\.ts$/)?.[1];
@@ -45,11 +39,8 @@ export default function codemod(root: SgRoot): string | null {
       ...text.matchAll(
         /"(?:appShell\.zam|loginView\.(?:zam|oauthRegistrationRefused(?:Fallback)?|oauth(?:Login|Register)Explainer))":\s*"[^"\n]*\bZam\b[^"\n]*"/g,
       ),
-    ].map(([from]): [string, string, string] => {
-      const to = from.replace(/\bZam\b/g, "Zami");
-      return [from, to, to];
-    });
-    return edits([[anchor, `${anchor}\n${declarations}`, '"zami.privacy":'], ...rebrand]);
+    ].map(([from]): Change => [from, from.replace(/\bZam\b/g, "Zami")]);
+    return edits([[anchor, `${anchor}\n${declarations}`], ...rebrand]);
   }
 
   if (file.endsWith("/svelte.config.js")) {
@@ -57,14 +48,12 @@ export default function codemod(root: SgRoot): string | null {
       [
         'const production = process.env.NODE_ENV === "production";',
         'const production = process.env.NODE_ENV === "production";\nconst appStore = process.env.VITE_ZAMI_APP_STORE === "true";',
-        "const appStore = process.env.VITE_ZAMI_APP_STORE",
       ],
       [
         '"script-src": ["self", "wasm-unsafe-eval", "blob:"],',
         '"script-src": ["self", "wasm-unsafe-eval", ...(appStore ? [] : ["blob:"])],',
-        '...(appStore ? [] : ["blob:"])',
       ],
-      ['"frame-src": ["*"],', '"frame-src": appStore ? ["none"] : ["*"],', '"frame-src": appStore'],
+      ['"frame-src": ["*"],', '"frame-src": appStore ? ["none"] : ["*"],'],
     ]);
   }
 
@@ -73,32 +62,26 @@ export default function codemod(root: SgRoot): string | null {
       [
         'const STORAGE_KEY = "zam_plugins";',
         `import { appStoreBuild } from "${web}";\n\nconst STORAGE_KEY = "zam_plugins";`,
-        "import { appStoreBuild }",
       ],
       [
         "const enabled = persisted ? persisted.enabled : b.defaultEnabled;",
         'const enabled = appStoreBuild && b.manifest.id === "com.leonsilicon.zami.paper"\n            ? true : persisted ? persisted.enabled : b.defaultEnabled;',
-        "const enabled = appStoreBuild",
       ],
       [
         "    if (builtinIds.includes(id)) continue;",
         "    if (appStoreBuild || builtinIds.includes(id)) continue;",
-        "if (appStoreBuild || builtinIds.includes(id))",
       ],
       [
         "    const stopRepoWatch = startLocalRepoWatch();",
         "    const stopRepoWatch = appStoreBuild ? () => {} : startLocalRepoWatch();",
-        "const stopRepoWatch = appStoreBuild",
       ],
       [
         "export async function disablePlugin(pluginId: string): Promise<void> {",
         'export async function disablePlugin(pluginId: string): Promise<void> {\n    if (appStoreBuild && pluginId === "com.leonsilicon.zami.paper") return;',
-        'if (appStoreBuild && pluginId === "com.leonsilicon.zami.paper") return;',
       ],
       [
         "async function blobImport(code: string): Promise<PluginModule> {",
         'async function blobImport(code: string): Promise<PluginModule> {\n    if (appStoreBuild) throw new Error("This build only runs bundled plugins.");',
-        "This build only runs bundled plugins.",
       ],
     ]);
   }
@@ -109,26 +92,18 @@ export default function codemod(root: SgRoot): string | null {
       [
         "    // Initial Browse fetch on mount\n    onMount(() => {",
         "    // Initial Browse fetch on mount\n    onMount(() => {\n        if (appStoreBuild) return;",
-        "if (appStoreBuild) return;",
       ],
-      [
-        "        <!-- Browse -->",
-        "        {#if !appStoreBuild}\n        <!-- Browse -->",
-        "{#if !appStoreBuild}\n        <!-- Browse -->",
-      ],
+      ["        <!-- Browse -->", "        {#if !appStoreBuild}\n        <!-- Browse -->"],
       [
         "        </section>\n    </div>\n{/if}",
-        "        </section>\n        {/if}\n    </div>\n{/if}",
         "        </section>\n        {/if}\n    </div>\n{/if}",
       ],
       [
         "                                <ToggleSwitch\n                                    checked={p.enabled}",
         "                                {#if !appStoreBuild || p.id !== paperThemeId}\n                                <ToggleSwitch\n                                    checked={p.enabled}",
-        "{#if !appStoreBuild || p.id !== paperThemeId}",
       ],
       [
         '                                {#if p.source === "local"}\n                                    <button',
-        '                                {/if}\n                                {#if p.source === "local"}\n                                    <button',
         '                                {/if}\n                                {#if p.source === "local"}\n                                    <button',
       ],
     ]);
@@ -139,9 +114,7 @@ export default function codemod(root: SgRoot): string | null {
       [
         'import { GITHUB_OWNER, GITHUB_REPO } from "$lib/utils/androidUpdate";',
         'const GITHUB_OWNER = "leonsilicon";\nconst GITHUB_REPO = "Zami";',
-        'const GITHUB_REPO = "Zami";',
       ],
-      ['"https://zam.crafty.moe"', `"${policy}"`, `"${policy}"`],
     ]);
   }
 
@@ -151,22 +124,15 @@ export default function codemod(root: SgRoot): string | null {
       [
         'class="text-sm text-zam-textPrimary">Zam</p>',
         'class="text-sm text-zam-textPrimary">Zami</p>',
-        ">Zami</p>",
       ],
-      [
-        "{ APP_VERSION })}",
-        "{ APP_VERSION: zamiVersion ?? APP_VERSION })}",
-        "APP_VERSION: zamiVersion",
-      ],
+      ["{ APP_VERSION })}", "{ APP_VERSION: zamiVersion ?? APP_VERSION })}"],
       [
         "{#if !CAN_INSTALL_UPDATE && !isMobileNative()}",
-        "{#if !appStoreBuild && !CAN_INSTALL_UPDATE && !isMobileNative()}",
         "{#if !appStoreBuild && !CAN_INSTALL_UPDATE && !isMobileNative()}",
       ],
       [
         "{:else if !iosApp}\n                <button\n                    onclick={check}",
         "{:else if !appStoreBuild && !iosApp}\n                <button\n                    onclick={check}",
-        "{:else if !appStoreBuild && !iosApp}",
       ],
     ]);
   }
@@ -177,18 +143,12 @@ export default function codemod(root: SgRoot): string | null {
       [
         'settingsState.gifDefaultTab === "favourites" ? "favourites" : "gifs"',
         'appStoreBuild || settingsState.gifDefaultTab === "favourites" ? "favourites" : "gifs"',
-        "appStoreBuild || settingsState.gifDefaultTab",
       ],
       [
         "    <!-- Inner content tabs -->",
         "    {#if !appStoreBuild}\n    <!-- Inner content tabs -->",
-        "{#if !appStoreBuild}\n    <!-- Inner content tabs -->",
       ],
-      [
-        "    <!-- Search -->",
-        "    {/if}\n\n    <!-- Search -->",
-        "    {/if}\n\n    <!-- Search -->",
-      ],
+      ["    <!-- Search -->", "    {/if}\n\n    <!-- Search -->"],
     ]);
   }
 
@@ -197,11 +157,7 @@ export default function codemod(root: SgRoot): string | null {
       imports("appStoreBuild"),
       hideSetting("messagesMediaSettings.linkPreviews"),
       hideSetting("messagesMediaSettings.defaultTab"),
-      [
-        "{#if discordImportAvailable}",
-        "{#if !appStoreBuild && discordImportAvailable}",
-        "{#if !appStoreBuild && discordImportAvailable}",
-      ],
+      ["{#if discordImportAvailable}", "{#if !appStoreBuild && discordImportAvailable}"],
     ]);
   }
 
@@ -218,16 +174,17 @@ export default function codemod(root: SgRoot): string | null {
       [
         'import { t } from "$lib/i18n";',
         `import { t } from "$lib/i18n";\nimport { appStoreBuild } from "${web}";`,
-        "import { appStoreBuild }",
       ],
-      ...hiddenKeys.map((key): [string, string, string] => {
+      ...hiddenKeys.map((key): Change => {
         const start = text.lastIndexOf("    {\n", text.indexOf(`t("settingsSearch.${key}")`));
         const end = text.indexOf("    },\n", start) + "    },\n".length;
         if (start < 0 || end <= start) throw new Error(`Search entry moved: ${key}`);
         const from = text.slice(start, end);
-        const marker = `    ...(appStoreBuild ? [] : [/* ${key} */`;
         // \`satisfies\` keeps the entries' literal tab types, which the conditional loses.
-        return [from, `${marker}\n${from}    ] satisfies SettingsSearchEntry[]),\n`, marker];
+        return [
+          from,
+          `    ...(appStoreBuild ? [] : [/* ${key} */\n${from}    ] satisfies SettingsSearchEntry[]),\n`,
+        ];
       }),
     ]);
   }
@@ -243,7 +200,6 @@ export default function codemod(root: SgRoot): string | null {
                 </nav>
 
                 {#if !appStoreBuild && !CAN_INSTALL_UPDATE && !isMobileNative()}`,
-        `href="${policy}/privacy.html"`,
       ],
     ]);
   }
@@ -274,22 +230,16 @@ export default function codemod(root: SgRoot): string | null {
         {/if}
     </section>
     <section data-setting-anchor="notif-privacy">`,
-        'id="zami-muted-phrases"',
       ],
     ]);
   }
 
   if (file.endsWith("/AccountSettings.svelte")) {
     return edits([
-      [
-        "let deactivateErase = $state(false);",
-        "let deactivateErase = $state(true);",
-        "let deactivateErase = $state(true);",
-      ],
-      ["deactivateErase = false;", "deactivateErase = true;", "deactivateErase = true;"],
+      ["let deactivateErase = $state(false);", "let deactivateErase = $state(true);"],
+      ["deactivateErase = false;", "deactivateErase = true;"],
       [
         "{#if !providerManaged || deactivateUrl || accountUrl}",
-        "{#if !providerManaged || securityLoaded}",
         "{#if !providerManaged || securityLoaded}",
       ],
       [
@@ -300,14 +250,9 @@ export default function codemod(root: SgRoot): string | null {
                     <p class="text-sm text-zam-textMuted">{t("zami.deleteAccountProvider")}</p>
                     <a href="${policy}/support.html#account-deletion" target="_blank" rel="noopener noreferrer" class="text-sm text-zam-accentText underline">{t("zami.deleteAccount")}</a>
                 {/if}`,
-        't("zami.deleteAccountProvider")',
       ],
-      [
-        '>{t("accountSettings.deactivateAccount")}</button',
-        '>{t("zami.deleteAccount")}</button',
-        '>{t("zami.deleteAccount")}</button',
-      ],
-      ['"accountSettings.deactivateAccount2",', '"zami.deleteAccount",', '"zami.deleteAccount",'],
+      ['>{t("accountSettings.deactivateAccount")}</button', '>{t("zami.deleteAccount")}</button'],
+      ['"accountSettings.deactivateAccount2",', '"zami.deleteAccount",'],
     ]);
   }
 
@@ -317,42 +262,28 @@ export default function codemod(root: SgRoot): string | null {
       [
         "    const mediaFilename = $derived(",
         '    const matchesFilter = $derived(appStoreBuild && !isOwnMessage &&\n        (matchesMutedPhrase(body()) || matchesMutedPhrase(typeof content?.body === "string" ? content.body : "")));\n    const mediaFilename = $derived(',
-        "const matchesFilter = $derived",
       ],
       [
         "                        {#if isCallEvent}\n                            {#if callSummary}",
         '                        {#if matchesFilter}\n                            <p class="text-sm italic text-zam-textMuted">{t("zami.messageFiltered")}</p>\n                        {:else if isCallEvent}\n                            {#if callSummary}',
-        't("zami.messageFiltered")',
       ],
       [
         "{replyTargetBody}",
         '{appStoreBuild && matchesMutedPhrase(replyTargetBody ?? "") ? t("zami.messageFiltered") : replyTargetBody}',
-        "matchesMutedPhrase(replyTargetBody",
       ],
       [
         '{fallbackLine.text || "…"}',
         '{appStoreBuild && matchesMutedPhrase(fallbackLine.text ?? "") ? t("zami.messageFiltered") : fallbackLine.text || "…"}',
-        "matchesMutedPhrase(fallbackLine.text",
       ],
-      [
-        "{:else if gameInvite}",
-        "{:else if gameInvite && !appStoreBuild}",
-        "gameInvite && !appStoreBuild",
-      ],
+      ["{:else if gameInvite}", "{:else if gameInvite && !appStoreBuild}"],
       [
         '    const widgetLaunch = $derived(\n        eventType === "m.room.message" &&',
         '    const widgetLaunch = $derived(\n        !appStoreBuild &&\n        eventType === "m.room.message" &&',
-        "const widgetLaunch = $derived(\n        !appStoreBuild &&",
       ],
-      [
-        "{#if isSwf && (file || fileUrl)}",
-        "{#if !appStoreBuild && isSwf && (file || fileUrl)}",
-        "!appStoreBuild && isSwf",
-      ],
+      ["{#if isSwf && (file || fileUrl)}", "{#if !appStoreBuild && isSwf && (file || fileUrl)}"],
       [
         "    function previewableUrls(text: string): string[] {",
         "    function previewableUrls(text: string): string[] {\n        if (appStoreBuild) return [];",
-        "if (appStoreBuild) return [];",
       ],
     ]);
   }
@@ -380,16 +311,14 @@ export default function codemod(root: SgRoot): string | null {
         `    import { appStoreBuild } from "${web}";
     import { openGameInviteDialog } from "$lib/stores/gameInviteDialog.svelte";
     const inviteToGame = appStoreBuild ? undefined : openGameInviteDialog;`,
-        "const inviteToGame",
       ],
-      ...["{:else}", "{/if}"].map((branch): [string, string, string] => {
+      ...["{:else}", "{/if}"].map((branch): Change => {
         const suffix = `\n                    ${branch}`;
-        return [gameInvite + suffix, gated + suffix, gated + suffix];
+        return [gameInvite + suffix, gated + suffix];
       }),
       [
         "        return roomId ? canManageWidgets(roomId) : false;",
         "        return roomId && !appStoreBuild ? canManageWidgets(roomId) : false;",
-        "return roomId && !appStoreBuild ? canManageWidgets",
       ],
     ]);
   }
@@ -401,7 +330,6 @@ export default function codemod(root: SgRoot): string | null {
         `{t("messageReportAction.reportMessage")}
                 </p>
                 <a href="${policy}/support.html#abuse" target="_blank" rel="noopener noreferrer" class="text-sm text-zam-accentText underline">{t("zami.safetyContact")}</a>`,
-        't("zami.safetyContact")',
       ],
     ]);
   }

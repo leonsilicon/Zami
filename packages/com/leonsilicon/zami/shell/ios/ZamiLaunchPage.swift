@@ -24,17 +24,17 @@ final class ZamiLaunchPage {
   /// Keeps `page`; nil forgets the one that's kept. The app may be on its way to the
   /// background: it's given the time to finish.
   func write(_ page: String?) throws {
-    try ZamiBackgroundTime.whileFinishing("launch page") {
-      try queue.sync {
-        guard let page else {
-          try? FileManager.default.removeItem(at: url)
-          return
-        }
-        try FileManager.default.createDirectory(
-          at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        // (Whole or not at all: half a page wouldn't be a script.)
-        try Data(page.utf8).write(to: url, options: .atomic)
+    let end = ZamiBackgroundTime.begin("launch page")
+    defer { end() }
+    try queue.sync {
+      guard let page else {
+        try? FileManager.default.removeItem(at: url)
+        return
       }
+      try FileManager.default.createDirectory(
+        at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+      // (Whole or not at all: half a page wouldn't be a script.)
+      try Data(page.utf8).write(to: url, options: .atomic)
     }
   }
 }

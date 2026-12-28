@@ -20,7 +20,6 @@
     "codemod": "catalog:"
   },
   "devDependencies": {
-    "@codemod.com/jssg-types": "catalog:",
     "@types/node": "catalog:",
     "vite-plus": "catalog:"
   }

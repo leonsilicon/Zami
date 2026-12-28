@@ -2,10 +2,10 @@
 // one message per Matrix device, and what Expo's answer means for the homeserver.
 import type { MatrixDevice, MatrixNotification } from "#matrix";
 
-export const EXPO_PUSH_URL = "https://exp.host/--/api/v2/push/send";
+const EXPO_PUSH_URL = "https://exp.host/--/api/v2/push/send";
 
 /** The key in a pusher's `default_payload` whose fields become the Expo message's own. */
-export const EXPO_FIELDS_KEY = "expo";
+const EXPO_FIELDS_KEY = "expo";
 
 const EXPO_TIMEOUT_MS = 10_000;
 
@@ -129,7 +129,6 @@ export type ExpoOutcome =
 
 export interface ExpoSendOptions {
   fetch: (input: string, init: RequestInit) => Promise<Response>;
-  url: string;
   /** Needed when the Expo project has enhanced push security on. */
   accessToken?: string;
 }
@@ -175,7 +174,7 @@ export async function sendExpoMessage(
 ): Promise<ExpoOutcome> {
   let response: Response;
   try {
-    response = await options.fetch(options.url, {
+    response = await options.fetch(EXPO_PUSH_URL, {
       method: "POST",
       headers: {
         accept: "application/json",

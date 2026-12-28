@@ -17,7 +17,7 @@ export interface AppPlugin {
 /** How long a URL counts as already handed over. */
 const DUPLICATE_URL_MS = 10_000;
 
-export function createAppPlugin(options: { canGoBack: () => boolean }): AppPlugin {
+export function createAppPlugin(): AppPlugin {
   let events: PluginEvents | null = null;
   let backButtonHandled = true;
   const recentUrls = new Map<string, number>();
@@ -76,7 +76,7 @@ export function createAppPlugin(options: { canGoBack: () => boolean }): AppPlugi
       // any app.
       const back = BackHandler.addEventListener("hardwareBackPress", () => {
         if (!backButtonHandled || pluginEvents.listenerCount("backButton") === 0) return false;
-        pluginEvents.emit("backButton", { canGoBack: options.canGoBack() });
+        pluginEvents.emit("backButton");
         return true;
       });
       return () => {

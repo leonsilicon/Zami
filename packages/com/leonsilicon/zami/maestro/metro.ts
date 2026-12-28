@@ -17,7 +17,7 @@ export interface MetroStatus {
   projectRoot?: string;
 }
 
-export async function metroStatus(port: number): Promise<MetroStatus> {
+async function metroStatus(port: number): Promise<MetroStatus> {
   try {
     const response = await fetch(`http://localhost:${port}/status`, {
       signal: AbortSignal.timeout(2000),
@@ -129,9 +129,9 @@ export class Metro {
   }
 }
 
-function tail(path: string, lines = 30): string {
+function tail(path: string): string {
   try {
-    return readFileSync(path, "utf8").trimEnd().split("\n").slice(-lines).join("\n");
+    return readFileSync(path, "utf8").trimEnd().split("\n").slice(-30).join("\n");
   } catch {
     return "(no output)";
   }

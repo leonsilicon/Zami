@@ -30,7 +30,6 @@ export interface Codemod {
 
 /** Every codemod (a directory with codemod.ts and patch.json), by name. */
 export function discoverCodemods(dir = CODEMODS_DIR): Codemod[] {
-  if (!existsSync(dir)) return [];
   const codemods: Codemod[] = [];
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     if (!entry.isDirectory()) continue;
@@ -71,7 +70,7 @@ export function codemodsHash(codemods: Codemod[], dir = CODEMODS_DIR): string {
         .update("\0");
     }
   };
-  if (existsSync(dir)) add(dir);
+  add(dir);
   for (const codemod of codemods) {
     hash.update(codemod.name).update("\0");
     add(codemod.dir);

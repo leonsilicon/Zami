@@ -46,9 +46,6 @@
   },
   "type": "module",
   "devDependencies": {
-    "@-/com.leonsilicon.zami.configs.patches": "workspace:*",
-    "@-/com.leonsilicon.zami.dev": "workspace:*",
-    "@-/com.leonsilicon.zami.web": "workspace:*",
     "@types/node": "catalog:",
     "cf": "catalog:",
     "eslint-plugin-flatcap": "catalog:",

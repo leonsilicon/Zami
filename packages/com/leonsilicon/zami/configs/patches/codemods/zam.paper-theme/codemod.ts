@@ -1,14 +1,9 @@
 import type { SgRoot } from "@codemod.com/jssg-types/main";
-import { editNodes } from "@-/com.leonsilicon.zami.configs.patches.codemods";
+import { editNodes, editText, type Change } from "@-/com.leonsilicon.zami.configs.patches.codemods";
 
 export default function codemod(root: SgRoot): string | null {
   const file = root.filename();
-  const kinds = [String(root.root().kind())];
-  const edits = (changes: Array<[string, string, string]>) =>
-    editNodes(
-      root,
-      changes.map(([from, to, marker]) => ({ kinds, contains: from, from, to, marker })),
-    );
+  const edits = (changes: Change[]) => editText(root, changes);
   const web = "@-/com.leonsilicon.zami.plugins/web";
 
   if (file.endsWith("/builtins/index.ts")) {
@@ -16,12 +11,10 @@ export default function codemod(root: SgRoot): string | null {
       [
         'import type { Manifest } from "../manifest";',
         `import { paperTheme } from "${web}";\nimport type { Manifest } from "../manifest";`,
-        "import { paperTheme }",
       ],
       [
         "export const BUILTIN_PLUGINS: BuiltinPlugin[] = [",
         "export const BUILTIN_PLUGINS: BuiltinPlugin[] = [\n    paperTheme,",
-        "    paperTheme,",
       ],
     ]);
   }
@@ -31,12 +24,10 @@ export default function codemod(root: SgRoot): string | null {
       [
         'import { BUILTIN_PLUGINS } from "./builtins/index";',
         `import { BUILTIN_PLUGINS } from "./builtins/index";\nimport { paperThemeId, preparePaperTheme } from "${web}";`,
-        "import { paperThemeId, preparePaperTheme }",
       ],
       [
         "    setEnabledFlag(pluginId, false);\n}",
         "    setEnabledFlag(pluginId, false);\n    if (pluginId === paperThemeId) preparePaperTheme();\n}",
-        "if (pluginId === paperThemeId) preparePaperTheme();",
       ],
     ]);
   }
@@ -49,7 +40,6 @@ export default function codemod(root: SgRoot): string | null {
         contains: "function readActivePreset(",
         from: '    return "";\n}',
         to: '    return migrateThemeToPresetName("light");\n}',
-        marker: 'return migrateThemeToPresetName("light");',
       },
     ]);
   }
@@ -59,7 +49,6 @@ export default function codemod(root: SgRoot): string | null {
       [
         'export type Theme = "dark" | "light" | "amoled";',
         `import { syncPaperThemeColor } from "${web}";\n\nexport type Theme = "dark" | "light" | "amoled";`,
-        "import { syncPaperThemeColor }",
       ],
       [
         `    if (!colors) return;
@@ -72,7 +61,6 @@ export default function codemod(root: SgRoot): string | null {
         }
     }
     syncPaperThemeColor();`,
-        "    syncPaperThemeColor();",
       ],
     ]);
   }
@@ -86,33 +74,20 @@ export default function codemod(root: SgRoot): string | null {
       [
         'class="h-12 px-4 flex items-center border-b',
         'class="zami-room-list-header h-12 px-4 flex items-center border-b',
-        "zami-room-list-header",
       ],
-      [
-        'class="flex-1 overflow-y-auto">',
-        'class="zami-room-list-scroll flex-1 overflow-y-auto">',
-        "zami-room-list-scroll",
-      ],
+      ['class="flex-1 overflow-y-auto">', 'class="zami-room-list-scroll flex-1 overflow-y-auto">'],
       [
         'class="mb-2 w-full flex items-center gap-2 pe-2 py-1.5 transition-colors text-start"',
         'class="zami-nav-row mb-2 w-full flex items-center gap-2 pe-2 py-1.5 transition-colors text-start"',
-        'zami-nav-row mb-2 w-full flex items-center gap-2 pe-2 py-1.5 transition-colors text-start"',
       ],
-      [
-        `style={roomsState.showInbox\n                    ? "${selection}`,
-        `style={roomsState.showInbox\n                    ? "${themedSelection}`,
-        `style={roomsState.showInbox\n                    ? "${themedSelection}`,
-      ],
-      [
-        `style={isActive\n                    ? "${selection}`,
-        `style={isActive\n                    ? "${themedSelection}`,
-        `style={isActive\n                    ? "${themedSelection}`,
-      ],
-      [
-        `style={isActive\n                            ? "${selection}`,
-        `style={isActive\n                            ? "${themedSelection}`,
-        `style={isActive\n                            ? "${themedSelection}`,
-      ],
+      ...[
+        "roomsState.showInbox\n                    ",
+        "isActive\n                    ",
+        "isActive\n                            ",
+      ].map((condition): Change => [
+        `style={${condition}? "${selection}`,
+        `style={${condition}? "${themedSelection}`,
+      ]),
     ]);
   }
 
@@ -121,12 +96,10 @@ export default function codemod(root: SgRoot): string | null {
       [
         '    import { onDestroy, untrack } from "svelte";',
         `    import { onDestroy, untrack } from "svelte";\n    import { paperThemeStyles } from "${web}";`,
-        "import { paperThemeStyles }",
       ],
       [
         "        resolveEffectiveColors,\n        paletteContrastWarnings,",
         "        resolveEffectiveColors,\n        normalizeHex,\n        paletteContrastWarnings,",
-        "        normalizeHex,",
       ],
       [
         "    const effective = $derived(resolveEffectiveColors(currentBase, draft));",
@@ -152,7 +125,6 @@ export default function codemod(root: SgRoot): string | null {
         }
         return colors;
     });`,
-        "const style = paperThemeStyles();",
       ],
     ]);
   }
@@ -171,9 +143,7 @@ export default function codemod(root: SgRoot): string | null {
   };
   const viewHeader = viewHeaders[file.split("/").at(-1) ?? ""];
   if (viewHeader) {
-    return edits([
-      [`class="${viewHeader}"`, `class="zami-view-header ${viewHeader}"`, "zami-view-header"],
-    ]);
+    return edits([[`class="${viewHeader}"`, `class="zami-view-header ${viewHeader}"`]]);
   }
 
   if (file.endsWith("/HomeLandingPanel.svelte")) {
@@ -181,7 +151,6 @@ export default function codemod(root: SgRoot): string | null {
       [
         'class="h-12 flex items-center gap-2 px-3 border-b border-zam-backgroundTertiary shrink-0"',
         'class="zami-view-header h-12 flex items-center gap-2 px-3 border-b border-zam-backgroundTertiary shrink-0"',
-        "zami-view-header",
       ],
       [
         `            <!-- Zam foreground mark, muted. Inline so it inherits currentColor. -->
@@ -198,37 +167,28 @@ export default function codemod(root: SgRoot): string | null {
                 />
             </svg>`,
         '            <span class="zami-wordmark-mark" aria-hidden="true"></span>',
-        '<span class="zami-wordmark-mark" aria-hidden="true"></span>',
       ],
     ]);
   }
 
   if (file.endsWith("/AppShell.svelte")) {
     return edits([
-      [
-        '            : "Zam"}</title',
-        '            : "Zami"}</title',
-        '            : "Zami"}</title',
-      ],
+      ['            : "Zam"}</title', '            : "Zami"}</title'],
       [
         'class="relative flex flex-col flex-shrink-0 min-h-0"',
         'class="zami-sidebar zami-sidebar-desktop relative flex flex-col flex-shrink-0 min-h-0"',
-        "zami-sidebar-desktop",
       ],
       [
         'class="fixed inset-y-0 left-0 z-40 flex flex-col w-[19.5rem]"',
         'class="zami-sidebar absolute inset-y-0 left-0 z-40 flex flex-col w-[19.5rem]"',
-        'class="zami-sidebar absolute',
       ],
       [
         'style="width: calc(4.5rem + {roomListWidth}px);"\n            >\n                <div class="flex flex-1 min-h-0 overflow-hidden">',
         'style="width: {roomListWidth}px;"\n            >\n                <div class="zami-sidebar-body flex flex-1 min-h-0 overflow-hidden">',
-        'style="width: {roomListWidth}px;"',
       ],
       [
         'aria-hidden={leftDrawerClosed ? "true" : undefined}\n            >\n                <div class="flex flex-1 min-h-0 overflow-hidden">',
         'aria-hidden={leftDrawerClosed ? "true" : undefined}\n            >\n                <div class="zami-sidebar-body flex flex-1 min-h-0 overflow-hidden">',
-        'aria-hidden={leftDrawerClosed ? "true" : undefined}\n            >\n                <div class="zami-sidebar-body',
       ],
     ]);
   }
@@ -238,12 +198,10 @@ export default function codemod(root: SgRoot): string | null {
       [
         'class="fixed inset-0 overflow-y-auto bg-zam-backgroundTertiary"',
         'class="zami-login fixed inset-0 overflow-y-auto bg-zam-backgroundTertiary"',
-        "zami-login fixed",
       ],
       [
         'class="bg-zam-background rounded-lg shadow-2xl p-8"',
         'class="zami-login-card bg-zam-background rounded-lg shadow-2xl p-8"',
-        "zami-login-card bg",
       ],
       [
         `                <div class="text-center mb-8">
@@ -258,7 +216,6 @@ export default function codemod(root: SgRoot): string | null {
                         <span class="zami-wordmark-mark" aria-hidden="true"></span>
                         Zami
                     </div>`,
-        "zami-login-heading text-center",
       ],
     ]);
   }

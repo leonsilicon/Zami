@@ -35,7 +35,7 @@ const CONTENT_TYPES: Record<string, string> = {
   ".txt": "text/plain; charset=utf-8",
 };
 
-export function contentType(path: string): string {
+function contentType(path: string): string {
   return CONTENT_TYPES[extname(path).toLowerCase()] ?? "application/octet-stream";
 }
 
@@ -58,8 +58,8 @@ export function fileFor(root: string, path: string): string | null {
   return candidates.find(isFile) ?? join(root, "index.html");
 }
 
-/** Serves `dir` on `host:port` until the returned server is closed. */
-export function serveWeb(dir: string, port: number, host = "127.0.0.1"): Promise<Server> {
+/** Serves `dir` on `127.0.0.1:port` until the returned server is closed. */
+export function serveWeb(dir: string, port: number): Promise<Server> {
   const root = resolve(dir);
   const server = createServer((request, response) => {
     const file = fileFor(root, (request.url ?? "/").replace(/[?#].*$/s, ""));
@@ -80,6 +80,6 @@ export function serveWeb(dir: string, port: number, host = "127.0.0.1"): Promise
   });
   return new Promise((resolvePromise, reject) => {
     server.once("error", reject);
-    server.listen(port, host, () => resolvePromise(server));
+    server.listen(port, "127.0.0.1", () => resolvePromise(server));
   });
 }

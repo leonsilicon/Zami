@@ -10,3 +10,7 @@ run on them yet. Remove a line once it passes.
 - On a device: scroll a long room list in Paper; save an image, a file and exported keys (and
   cancel the iOS sheet); turn on push; let a session expire with a message queued, then sign
   in as someone else
+- After the low-risk cuts: compile Android (`ZamiLaunchSnapshot.kt`, `ZamiShellModule.kt`), check a
+  launch still opens on its picture, tap a server in the Servers tab (it now opens Home every
+  time), sign in through the browser, press Android's back button, run `vpx _maestro` without
+  `--device`, and `vpx cf deploy --dry-run` for the push gateway (it no longer sets `nodejs_compat`)

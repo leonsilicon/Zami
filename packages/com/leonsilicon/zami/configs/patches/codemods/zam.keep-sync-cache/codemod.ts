@@ -1,13 +1,9 @@
 import type { SgRoot } from "@codemod.com/jssg-types/main";
 import { editNodes } from "@-/com.leonsilicon.zami.configs.patches.codemods";
 
-const program = ["program"];
-
 export default function codemod(root: SgRoot): string | null {
   return editNodes(root, [
     {
-      kinds: program,
-      contains: "function getSyncDbName(",
       from: `function getSyncDbName(userId: string, deviceId: string): string {`,
       to: `/**
  * Clearing a room's stored members when it has none throws in the SDK's
@@ -31,10 +27,8 @@ function keepSyncCacheOnMemberClear(store: IndexedDBStore): void {
 }
 
 function getSyncDbName(userId: string, deviceId: string): string {`,
-      marker: "function keepSyncCacheOnMemberClear(",
     },
     {
-      kinds: program,
       contains: "function createAuthenticatedClient(",
       from: `              dbName: getSyncDbName(opts.userId, opts.deviceId),
           })
@@ -45,7 +39,6 @@ function getSyncDbName(userId: string, deviceId: string): string {`,
         : null;
     if (store) keepSyncCacheOnMemberClear(store);
 `,
-      marker: "if (store) keepSyncCacheOnMemberClear(store);",
     },
   ]);
 }

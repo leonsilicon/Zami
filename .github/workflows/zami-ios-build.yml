@@ -66,8 +66,6 @@ jobs:
           security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain" > /dev/null
           security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
           security find-identity -v -p codesigning
-      - name: Disk before the build
-        run: df -h /
       - name: Build and upload to ${{ inputs.variant == 'staging' && 'TestFlight' || 'App Store Connect' }}
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}

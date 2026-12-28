@@ -20,7 +20,7 @@ export function npmCodemods(): Codemod[] {
   return discoverCodemods().filter((codemod) => codemod.config.target.kind === "npm");
 }
 
-function npmTarget(codemod: Codemod): { npmPackage: string; versions: string[] | undefined } {
+function npmTarget(codemod: Codemod): { npmPackage: string; versions: string[] } {
   const target = codemod.config.target;
   if (target.kind !== "npm") throw new Error(`codemod ${codemod.name} isn't for an npm package`);
   return target;
@@ -55,7 +55,7 @@ export function patchedFiles(patch: string): Set<string> {
 export function checkNpmPatch(root: string, codemod: Codemod): string[] {
   const { npmPackage, versions } = npmTarget(codemod);
   const { version } = installedPackage(root, npmPackage);
-  if (versions !== undefined && !versions.includes(version)) {
+  if (!versions.includes(version)) {
     return [
       `codemod ${codemod.name} is for ${npmPackage} ${versions.join(", ")}, but ${version} is ` +
         `installed: check it still applies, update "versions" in its patch.json and run ` +
@@ -81,7 +81,6 @@ export function checkNpmPatch(root: string, codemod: Codemod): string[] {
   return problems;
 }
 
-/** Regenerates the bun patch for `codemod`'s package. */
 export async function generateNpmPatch(root: string, codemod: Codemod): Promise<string> {
   const { npmPackage } = npmTarget(codemod);
   const { dir, version } = installedPackage(root, npmPackage);

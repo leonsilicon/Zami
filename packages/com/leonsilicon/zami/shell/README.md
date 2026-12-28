@@ -188,9 +188,9 @@ Inspector (iOS) and Chrome's DevTools (Android, `chrome://inspect`) attach to th
 debug builds and in the staging app, so a launch or a stall on a real account can be
 profiled from a TestFlight build; the production app isn't inspectable.
 
-The bootstrap also gives the page `window.__zamiShell`: the platform, the plugins, and the
-app's id (`appId`: com.leonsilicon.zami, or .staging), which the `zam.zami-pusher` codemod
-registers Zam's pusher under.
+The bootstrap also gives the page `window.__zamiShell`, with the app's id (`appId`:
+com.leonsilicon.zami, or .staging), which the `zam.zami-pusher` codemod registers Zam's
+pusher under.
 
 The WebView sits in the safe area (Zam's layout doesn't pad for a notch) with the page's
 `theme-color` around it, and its bottom edge follows the keyboard, so Zam's layout shrinks

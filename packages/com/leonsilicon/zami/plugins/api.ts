@@ -278,5 +278,3 @@ export function createZamiApi(options: ZamiApiOptions) {
     svelte: { mount, unmount, flushSync, tick, untrack },
   };
 }
-
-export type ZamiApi = ReturnType<typeof createZamiApi>;

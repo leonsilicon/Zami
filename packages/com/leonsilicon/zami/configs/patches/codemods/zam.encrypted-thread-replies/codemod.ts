@@ -11,7 +11,6 @@ export default function codemod(root: SgRoot): string | null {
       to:
         "// Decrypted content can omit the wire relation the SDK counted.\n" +
         '            relatesTo: e.getRelation() ?? e.getOriginalContent()?.["m.relates_to"],',
-      marker: 'relatesTo: e.getRelation() ?? e.getOriginalContent()?.["m.relates_to"],',
     },
     {
       kinds: ["function_declaration"],
@@ -20,7 +19,6 @@ export default function codemod(root: SgRoot): string | null {
       to:
         "const isThread =\n" +
         '            event.isRelation("m.thread") || eventThreadRoot(event) !== null;',
-      marker: 'event.isRelation("m.thread") || eventThreadRoot(event) !== null;',
     },
   ]);
 }

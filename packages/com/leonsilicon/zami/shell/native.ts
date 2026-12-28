@@ -45,11 +45,10 @@ interface ZamiShellModule {
   saveMedia(base64: string, name: string, mimeType: string): Promise<void>;
   /**
    * Keeps a picture of the window for the next launch's first frame, if it shows `view`
-   * whole; resolves true if it took one. Without a new picture, the one that's kept stands
-   * in for the same view, and otherwise keeps only its chrome (or goes, if the app looks
-   * different now).
+   * whole. Without a new picture, the one that's kept stands in for the same view, and
+   * otherwise keeps only its chrome (or goes, if the app looks different now).
    */
-  saveLaunchSnapshot(view: LaunchSnapshotView): Promise<boolean>;
+  saveLaunchSnapshot(view: LaunchSnapshotView): Promise<void>;
   /** Forgets the picture. */
   clearLaunchSnapshot(): Promise<void>;
   /** Takes this launch's picture off the window, once the web view shows what it has drawn. */

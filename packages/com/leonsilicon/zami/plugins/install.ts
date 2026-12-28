@@ -9,14 +9,10 @@ import { appStoreBuild } from "#store-build";
 import { watchStartupPluginErrors } from "#startup";
 
 declare global {
-  var __zamiHost: { createApi: typeof createZamiApi; unload(pluginId: string): void } | undefined;
+  var __zamiHost: { createApi: typeof createZamiApi } | undefined;
 }
 
-globalThis.__zamiHost = {
-  createApi: createZamiApi,
-  // Everything a plugin adds is tracked by Zam's host, which undoes it.
-  unload: () => {},
-};
+globalThis.__zamiHost = { createApi: createZamiApi };
 
 /**
  * Starts loading the encryption module while the rest of the app loads: several megabytes

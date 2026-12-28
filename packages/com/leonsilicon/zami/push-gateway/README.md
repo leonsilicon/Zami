@@ -24,5 +24,3 @@ const response = await handle(request); // a fetch handler: Request in, Response
   message's `data`. `to` and `data` are always the gateway's.
 - It forwards no message content, so it suits `event_id_only` pushers. Sender, room name
   and content are never read.
-- `expoMessageFor` builds a device's message, `parseNotifyRequest` reads a notify request,
-  and `isExpoPushToken` is expo-server-sdk's check.

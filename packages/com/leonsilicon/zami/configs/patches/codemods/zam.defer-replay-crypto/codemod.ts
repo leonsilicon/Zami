@@ -1,24 +1,16 @@
 import type { SgRoot } from "@codemod.com/jssg-types/main";
 import { editNodes } from "@-/com.leonsilicon.zami.configs.patches.codemods";
 
-const program = ["program"];
-
 export default function codemod(root: SgRoot): string | null {
   return editNodes(root, [
     {
-      kinds: program,
-      contains: 'from "$lib/utils/bootTiming";',
       from: 'import { bootMark, logBootTimeline } from "$lib/utils/bootTiming";\n',
       to:
         'import { bootMark, logBootTimeline } from "$lib/utils/bootTiming";\n' +
         "// Zami: what a launch has to do gives way to what the page is asked to do.\n" +
         'import { giveWay, pace, SLICE_MS, turn } from "@-/com.leonsilicon.zami.plugins/web";\n',
-      marker:
-        'import { giveWay, pace, SLICE_MS, turn } from "@-/com.leonsilicon.zami.plugins/web";',
     },
     {
-      kinds: program,
-      contains: "function kickSync(",
       from: `function kickSync(client: MatrixClient): void {`,
       to: `// ── The saved sync's replay and the crypto store ───────────────────────────
 //
@@ -531,10 +523,8 @@ function finishSavedSyncReplay(client: MatrixClient): void {
 }
 
 function kickSync(client: MatrixClient): void {`,
-      marker: "function watchSavedSyncReplay(",
     },
     {
-      kinds: program,
       contains: "function onRoomUpdate(",
       from: `    if (!matrixClient) return () => {};
     roomUpdateSubscribers.add(callback);
@@ -566,28 +556,22 @@ function kickSync(client: MatrixClient): void {`,
         matrixClient?.off("Room.myMembership" as never, update as never);
         matrixClient?.off(RoomEvent.Tags as never, update as never);
     };`,
-      marker: "const update = (): void => roomUpdateDuringReplay(callback);",
     },
     {
-      kinds: program,
       contains: "function decryptForDisplay(",
       from: `        if (e.shouldAttemptDecryption())
             void matrixClient.decryptEventIfNeeded(e);`,
       to: `        // (Wanted now: a room opened while the saved sync replays shows its messages.)
         if (e.shouldAttemptDecryption()) decryptWanted(matrixClient, e);`,
-      marker: "if (e.shouldAttemptDecryption()) decryptWanted(matrixClient, e);",
     },
     {
-      kinds: program,
       contains: "function decryptForDisplay(",
       from: `        if (replacement?.shouldAttemptDecryption())
             void matrixClient.decryptEventIfNeeded(replacement);`,
       to: `        if (replacement?.shouldAttemptDecryption())
             decryptWanted(matrixClient, replacement);`,
-      marker: "decryptWanted(matrixClient, replacement);",
     },
     {
-      kinds: program,
       contains: "function startSync(",
       from: `    initialSyncComplete = false;
     resetLiveSyncDelivered();
@@ -598,10 +582,8 @@ function kickSync(client: MatrixClient): void {`,
     lastSyncState = null;
     watchSavedSyncReplay(client, preferredRoomId);
 `,
-      marker: "    watchSavedSyncReplay(client, preferredRoomId);",
     },
     {
-      kinds: program,
       contains: "function startSync(",
       from: `            lastSyncState = state;
             if (isHealthySyncState(state)) {
@@ -610,7 +592,6 @@ function kickSync(client: MatrixClient): void {`,
             lastSyncState = state;
             if (isHealthySyncState(state)) {
 `,
-      marker: "            finishSavedSyncReplay(client);",
     },
   ]);
 }

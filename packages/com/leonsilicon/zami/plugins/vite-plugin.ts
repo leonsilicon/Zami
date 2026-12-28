@@ -45,7 +45,6 @@ export function zamiPluginsVite(): ZamiVitePlugin {
             },
           ],
         },
-        server: { fs: { allow: [PACKAGE_DIR] } },
         build: { rollupOptions: { output: { manualChunks: manualStartupChunks() } } },
       };
     },

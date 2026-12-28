@@ -1,12 +1,6 @@
 // The gateway's HTTP side: the Matrix notify endpoint, and a health check like Sygnal's (Zam's
 // Settings → Debug Info probes `<gateway origin>/health`).
-import {
-  EXPO_PUSH_URL,
-  expoMessageFor,
-  isExpoPushToken,
-  sendExpoMessage,
-  type ExpoOutcome,
-} from "#expo";
+import { expoMessageFor, isExpoPushToken, sendExpoMessage, type ExpoOutcome } from "#expo";
 import { NOTIFY_PATH, parseNotifyRequest, type MatrixDevice } from "#matrix";
 
 /** Notify requests are a few hundred bytes; Sygnal allows 512 KiB. */
@@ -17,17 +11,11 @@ export interface GatewayOptions {
   appIds?: readonly string[];
   /** Expo's access token, for a project with enhanced push security on. */
   expoAccessToken?: string;
-  /** Expo's send endpoint (a test server's, in tests). */
-  expoPushUrl?: string;
   fetch?: (input: string, init: RequestInit) => Promise<Response>;
 }
 
-function json(status: number, body: unknown): Response {
-  return Response.json(body, { status });
-}
-
 function matrixError(status: number, errcode: string, error: string): Response {
-  return json(status, { errcode, error });
+  return Response.json({ errcode, error }, { status });
 }
 
 /** The body as text, or null when it's longer than MAX_BODY_BYTES. */
@@ -48,13 +36,7 @@ async function readBody(request: Request): Promise<string | null> {
     }
     chunks.push(value);
   }
-  const bytes = new Uint8Array(length);
-  let offset = 0;
-  for (const chunk of chunks) {
-    bytes.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return new TextDecoder().decode(bytes);
+  return new Blob(chunks).text();
 }
 
 type DeviceOutcome = ExpoOutcome | { kind: "invalid" } | { kind: "skipped" };
@@ -84,7 +66,6 @@ async function notify(request: Request, options: GatewayOptions): Promise<Respon
     if (message === null) return { kind: "skipped" };
     return sendExpoMessage(message, {
       fetch: send,
-      url: options.expoPushUrl ?? EXPO_PUSH_URL,
       accessToken: options.expoAccessToken,
     });
   };
@@ -118,7 +99,7 @@ async function notify(request: Request, options: GatewayOptions): Promise<Respon
   if (retry) {
     return matrixError(502, "M_UNKNOWN", "Expo's push service is unavailable; try again later");
   }
-  return json(200, { rejected });
+  return Response.json({ rejected });
 }
 
 /** The gateway as a fetch handler. */

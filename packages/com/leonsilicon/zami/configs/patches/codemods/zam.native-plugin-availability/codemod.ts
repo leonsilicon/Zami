@@ -13,7 +13,6 @@ export default function codemod(root: SgRoot): string | null {
         isMobileNative() &&
         Capacitor.isPluginAvailable("NativeVault")
     ) {`,
-        marker: 'Capacitor.isPluginAvailable("NativeVault")',
       },
     ]);
   }
@@ -31,7 +30,6 @@ export default function codemod(root: SgRoot): string | null {
         Capacitor.isPluginAvailable("Proxy")
     )
         return androidBridge();`,
-        marker: 'Capacitor.isPluginAvailable("Proxy")',
       },
     ]);
   }
@@ -44,14 +42,12 @@ export default function codemod(root: SgRoot): string | null {
         contains: 'registerPlugin } from "@capacitor/core"',
         from: 'import { registerPlugin } from "@capacitor/core";',
         to: 'import { Capacitor, registerPlugin } from "@capacitor/core";',
-        marker: "import { Capacitor, registerPlugin }",
       },
       {
         kinds: ["function_declaration"],
         contains: "function canPickAndroidFolder(",
         from: "return isMobileNative();",
         to: 'return isMobileNative() && Capacitor.isPluginAvailable("FolderPicker");',
-        marker: 'Capacitor.isPluginAvailable("FolderPicker")',
       },
     ]);
   }
@@ -64,7 +60,6 @@ export default function codemod(root: SgRoot): string | null {
         contains: "function isMobileNativePlatform(",
         from: "return Capacitor.isNativePlatform() && isMobileNative();",
         to: 'return Capacitor.isNativePlatform() && isMobileNative() && Capacitor.isPluginAvailable("GitRefs");',
-        marker: 'Capacitor.isPluginAvailable("GitRefs")',
       },
     ]);
   }
@@ -75,7 +70,6 @@ export default function codemod(root: SgRoot): string | null {
       contains: "function isAndroid(",
       from: "return Capacitor.isNativePlatform() && isMobileNative();",
       to: 'return Capacitor.isNativePlatform() && isMobileNative() && Capacitor.isPluginAvailable("LinkPage");',
-      marker: 'Capacitor.isPluginAvailable("LinkPage")',
     },
   ]);
 }

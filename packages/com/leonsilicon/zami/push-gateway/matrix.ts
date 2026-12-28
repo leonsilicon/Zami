@@ -9,7 +9,7 @@ export interface MatrixDevice {
   app_id: string;
   pushkey: string;
   /** The pusher's `data`, as the client set it, without `url`. */
-  data?: { format?: string; default_payload?: Record<string, unknown> };
+  data?: { default_payload?: Record<string, unknown> };
 }
 
 export interface MatrixNotification {
@@ -43,7 +43,6 @@ function parseDevice(value: unknown): MatrixDevice | null {
     app_id: appId,
     pushkey,
     data: {
-      format: optionalString(data.format),
       default_payload: isRecord(data.default_payload) ? data.default_payload : undefined,
     },
   };

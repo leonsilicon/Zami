@@ -4,25 +4,16 @@
 //   _patches generate [<codemod>...]   regenerate the bun patches of the npm codemods
 //   _patches check                     every codemod still applies: the source ones to a
 //                                      copy of their tree, the npm ones as current patches
-//   _patches apply <source> <dir>      apply the codemods for <source> (a tree in the
-//                                      repository, e.g. repos/com/github/az4521/Zam) to
-//                                      the copy of it in <dir>
 //
 // Run from anywhere in the repository.
 import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join } from "node:path";
 // Flatcap resolves names to case-sensitive paths, but npm names use lowercase.
 // oxlint-disable-next-line flatcap/no-unresolved-imports
 import { readZamFile } from "@-/com.github.az4521.zam";
 import { repoRoot, ZAM_PATH } from "@-/com.leonsilicon.zami.paths";
-import {
-  applyCodemod,
-  applySourceCodemods,
-  discoverCodemods,
-  runEach,
-  type Codemod,
-} from "#codemods";
+import { applyCodemod, discoverCodemods, runEach, type Codemod } from "#codemods";
 import { checkNpmPatch, generateNpmPatch, npmCodemods } from "#npm";
 
 const [command, ...args] = process.argv.slice(2);
@@ -82,17 +73,7 @@ switch (command) {
   case "check":
     process.exitCode = await check();
     break;
-  case "apply": {
-    const [source, dir] = args;
-    if (source === undefined || dir === undefined) {
-      console.error("Usage: _patches apply <source> <dir>");
-      process.exit(1);
-    }
-    const applied = await applySourceCodemods(source, resolve(dir));
-    console.log(`Applied ${applied.length} codemod(s) to ${dir}`);
-    break;
-  }
   default:
-    console.error(`Unknown command "${command ?? ""}". Commands: generate, check, apply`);
+    console.error(`Unknown command "${command ?? ""}". Commands: generate, check`);
     process.exit(1);
 }

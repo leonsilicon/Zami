@@ -71,13 +71,10 @@ parent.postMessage({ zamiContext: token, hello: true }, "*");
 
 export function openWebContext(options: WebContextOptions = {}): WebContext {
   const token = crypto.randomUUID();
-  const urls: string[] = [];
-  const blobUrl = (content: string, type: string): string => {
-    const url = URL.createObjectURL(new Blob([content], { type }));
-    urls.push(url);
-    return url;
-  };
-  const runtime = `<script src="${blobUrl(pageRuntime(token), "text/javascript")}"></script>`;
+  const runtimeUrl = URL.createObjectURL(
+    new Blob([pageRuntime(token)], { type: "text/javascript" }),
+  );
+  const runtime = `<script src="${runtimeUrl}"></script>`;
   const html =
     options.html ?? '<!doctype html><html><head><meta charset="utf-8"></head><body></body></html>';
   const page = /<head[^>]*>/i.test(html)
@@ -157,7 +154,7 @@ export function openWebContext(options: WebContextOptions = {}): WebContext {
       removeEventListener("message", onWindowMessage);
       channel.port1.close();
       frame.remove();
-      for (const url of urls) URL.revokeObjectURL(url);
+      URL.revokeObjectURL(runtimeUrl);
       const error = new Error("This web context closed");
       markClosed(error);
       for (const call of pending.values()) call.reject(error);

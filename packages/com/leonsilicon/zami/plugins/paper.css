@@ -69,7 +69,8 @@
 }
 
 :root[data-zami-paper] [data-zam-region="app"],
-:root[data-zami-paper] .zami-sidebar {
+:root[data-zami-paper] .zami-sidebar,
+:root[data-zami-paper] [data-zam-region="room-list"] {
   background: var(--zami-nav);
 }
 
@@ -81,10 +82,6 @@
   margin: 8px 8px 8px 0;
   border: 1px solid var(--zam-divider);
   border-radius: 12px;
-}
-
-:root[data-zami-paper] [data-zam-region="room-list"] {
-  background: var(--zami-nav);
 }
 
 :root[data-zami-paper] .zami-room-list-header,
@@ -112,10 +109,6 @@
   border-radius: 6px;
 }
 
-:root[data-zami-paper] .zami-sidebar-desktop .zami-room-list-scroll [data-room-id] button {
-  font-size: 0.8125rem;
-}
-
 :root[data-zami-paper] .zami-sidebar:not(.zami-sidebar-desktop) .zami-nav-row,
 :root[data-zami-paper]
   .zami-sidebar:not(.zami-sidebar-desktop)
@@ -125,7 +118,6 @@
 }
 
 :root[data-zami-paper] .own-bubble,
-:root[data-zami-paper] .own-bubble-start,
 :root[data-zami-paper] .other-bubble {
   border-radius: 10px;
 }
@@ -139,7 +131,6 @@
   background-color: var(--zam-bg-secondary);
   border: 1px solid var(--zam-divider);
   border-radius: 10px;
-  box-shadow: none;
 }
 
 :root[data-zami-paper] .input-box:focus-within {
@@ -235,10 +226,6 @@
 
 :root[data-zami-paper] :is(.zami-login, [data-zam-region="app"]) :focus-visible {
   outline-color: var(--zam-accent);
-}
-
-.zami-sidebar-desktop {
-  width: calc(4.5rem + var(--zami-conversation-width));
 }
 
 :root[data-zami-paper] .text-zam-accent {

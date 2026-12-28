@@ -34,17 +34,10 @@ const loaders = (import.meta as unknown as GlobImport).glob([
   "!/src/service-worker.ts",
   "!/src/service-worker.js",
   "!/src/**/*.server.ts",
-  "!/src/hooks.server.ts",
 ]);
 
-/** The id of the module at a glob key (`/src/lib/a.svelte.ts` → `$lib/a.svelte`). */
-export function idForPath(path: string): string {
-  const id = path.replace(/^\/src\//, "").replace(/\.(ts|js)$/, "");
-  return id.startsWith("lib/") ? `$${id}` : id;
-}
-
 const paths = new Map<string, string>();
-for (const key of Object.keys(loaders)) paths.set(idForPath(key), key);
+for (const key of Object.keys(loaders)) paths.set(normalizeId(key), key);
 
 const namespaces = new Map<string, Record<string, unknown>>();
 

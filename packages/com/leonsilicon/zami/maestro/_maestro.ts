@@ -4,7 +4,7 @@
 //
 //   vpx _maestro [ios]                the suite in config.yaml, on the zami-maestro simulator
 //   vpx _maestro android              the same on the connected Android emulator or device
-//   vpx _maestro ios smoke toasts     only these flows
+//   vpx _maestro ios smoke register   only these flows
 //
 //   --device <udid|name|serial>       another simulator or device
 //   --port <port>                     the Metro port (default 8091; started if not running)

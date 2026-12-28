@@ -10,7 +10,7 @@ import { createBrowserPlugin } from "#browser-plugin";
 import { argb } from "#color";
 import { createShellDebug, receiveDebug } from "#debug";
 import { launchFrameScript } from "#launch-frame";
-import { hideLaunchSnapshot, saveLaunchSnapshot } from "#launch-snapshot";
+import { hideLaunchSnapshot, saveLaunchSnapshot, type LaunchWindow } from "#launch-snapshot";
 import { readLaunchPage, readTheme, saveLaunchPage, saveTheme, serveScripts } from "#launch-store";
 import { createMediaSaverPlugin } from "#media-saver-plugin";
 import { ZamiShellNative } from "#native";
@@ -27,16 +27,6 @@ import { createZamiPlugin } from "#zami-plugin";
 /** Zami Paper’s initial color, until a page has reported the saved appearance. */
 const DEFAULT_THEME = "#ffffff";
 
-/** What a page that doesn't say what the app shows is taken to show: nothing to picture. */
-const NO_VIEW: LaunchView = {
-  key: "",
-  whole: false,
-  shown: false,
-  look: "",
-  chromeTop: null,
-  background: "",
-};
-
 /** Where the web app is loaded from. */
 export interface WebAppSource {
   url: string;
@@ -49,12 +39,7 @@ export interface WebAppSource {
 }
 
 /** What the shell draws its window with, which the launch snapshot is taken of. */
-export interface ShellWindow {
-  /** The web view's top, from the top of the window. */
-  top: number;
-  /** The keyboard is up: the web view is shorter than at a launch. */
-  keyboard: boolean;
-}
+export type ShellWindow = Omit<LaunchWindow, "theme">;
 
 /** The web view's side of the shell, while there is one. */
 export interface ShellWebView {
@@ -80,7 +65,6 @@ export type Shell = ReturnType<typeof createShell>;
 
 export function createShell() {
   let webView: ShellWebView | null = null;
-  let canGoBack = false;
   let roomInView: string | null = null;
   let window: ShellWindow = { top: 0, keyboard: false };
   const inject = (script: string): void => webView?.injectJavaScript(script);
@@ -96,7 +80,7 @@ export function createShell() {
   const surfaces = createStore<readonly BottomInsetMessage[]>([]);
   const lifecycle = new WebViewLifecycle();
 
-  const app = createAppPlugin({ canGoBack: () => canGoBack });
+  const app = createAppPlugin();
   const bridge = new Bridge(
     [
       app.plugin,
@@ -159,7 +143,7 @@ export function createShell() {
               saveLaunchPage(page);
               // The window shows what the page saved: the next launch's first frame is a
               // picture of it.
-              saveSnapshot(page === null ? null : (view ?? NO_VIEW));
+              saveSnapshot(view ?? null);
             },
             launchView: ({ view }) => saveSnapshot(view),
             // The launch frame is on screen: show it, without waiting for the page to load.
@@ -185,17 +169,12 @@ export function createShell() {
     /** The web view's process has gone, and the page with it. */
     webViewGone(): void {
       receiver?.end();
-      canGoBack = false;
       lifecycle.gone();
     },
     /** The page couldn't be loaded. */
     webViewFailed(reason: string): void {
       receiver?.end();
-      canGoBack = false;
       lifecycle.failed(reason);
-    },
-    setCanGoBack(value: boolean): void {
-      canGoBack = value;
     },
     setWindow(next: ShellWindow): void {
       const changed = next.keyboard !== window.keyboard;

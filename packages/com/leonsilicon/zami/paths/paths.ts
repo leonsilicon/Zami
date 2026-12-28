@@ -12,11 +12,6 @@ export function repoRoot(cwd = process.cwd()): string {
   return execFileSync("git", ["rev-parse", "--show-toplevel"], { cwd, encoding: "utf8" }).trim();
 }
 
-/** Upstream Zam's tree in the repository around `cwd`. */
-export function zamDir(cwd = process.cwd()): string {
-  return join(repoRoot(cwd), ZAM_PATH);
-}
-
 /** The Expo app in the repository around `cwd`. */
 export function appDir(cwd = process.cwd()): string {
   return join(repoRoot(cwd), APP_PATH);

@@ -83,7 +83,6 @@ function open(options: Page = {}) {
     fetch: server,
     Response,
     AbortController,
-    DOMException,
     URLSearchParams,
     Date: { now: () => options.now ?? 1000 },
     setTimeout: (run: () => void, ms: number) => timers.push({ run, ms }),

@@ -66,12 +66,6 @@ function patternNames(pattern: EstreeNode | null, names: string[]): void {
   }
 }
 
-/** What a module declares: its names, and each export's local name. */
-export interface Declarations {
-  names: string[];
-  exports: Record<string, string>;
-}
-
 /**
  * `code` with its top-level names made assignable and an accessor for them registered as
  * `id`, or null when it declares none.

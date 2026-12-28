@@ -8,34 +8,23 @@ export default function codemod(root: SgRoot): string | null {
     // the OS permission prompt. Zami's iOS app pushes through Zami's gateway, as on Android.
     return editNodes(root, [
       {
-        kinds: [String(root.root().kind())],
-        contains: "    const iosNative = isIos();",
         from: "    const iosNative = isIos();",
         to: "    const iosNative = false; // Zami: iOS pushes through Zami's gateway (zam.zami-pusher)",
-        marker: "const iosNative = false; // Zami",
       },
     ]);
   }
   return editNodes(root, [
     {
-      kinds: ["program"],
-      contains: "const APP_ID =",
       from: 'const APP_ID = isIos() ? "moe.crafty.matrix.ios" : "moe.crafty.matrix";',
       to: `const APP_ID: string =
     (globalThis as { __zamiShell?: { appId?: string | null } }).__zamiShell
         ?.appId ?? "com.leonsilicon.zami";`,
-      marker: "__zamiShell?: { appId?: string | null }",
     },
     {
-      kinds: ["program"],
-      contains: 'app_display_name: "Zam",',
       from: 'app_display_name: "Zam",',
       to: 'app_display_name: "Zami",',
-      marker: 'app_display_name: "Zami",',
     },
     {
-      kinds: ["program"],
-      contains: "function apnsPayload",
       from: `/**
  * iOS: Sygnal sends \`default_payload\` as the APNs payload base. The
  * notification service extension (ios/App/NotificationService) only runs for
@@ -73,22 +62,16 @@ function expoPayload(tagPayload: ReturnType<typeof pushTagPayload>) {
         },
     };
 }`,
-      marker: "function expoPayload(",
     },
     {
-      kinds: ["program"],
-      contains: "...apnsPayload(",
       from: `        ...apnsPayload(
             pushTagPayload(ensurePushTag(matrixClient.getUserId() || "")),
         ),`,
       to: `        ...expoPayload(
             pushTagPayload(ensurePushTag(matrixClient.getUserId() || "")),
         ),`,
-      marker: "...expoPayload(",
     },
     {
-      kinds: ["program"],
-      contains: "await initIosSideloadPush(matrixClient);",
       from: `        if (isIos()) {
             await initIosSideloadPush(matrixClient);
             return;
@@ -97,11 +80,8 @@ function expoPayload(tagPayload: ReturnType<typeof pushTagPayload>) {
       to: `        // Zami: iOS registers its Expo token with Zami's gateway (the "fcm"
         // path below), not one of Zam's sideload relays (Bark, ntfy, PWA).
 `,
-      marker: "not one of Zam's sideload relays",
     },
     {
-      kinds: ["program"],
-      contains: `import { nativeNotificationIds`,
       from: `import { nativeNotificationIds } from "$lib/utils/nativeNotificationId";
 import { ensurePushTag } from "$lib/stores/accounts.svelte";
 import { pushTagPayload } from "$lib/utils/pushTag";
@@ -110,10 +90,8 @@ import { navigateToRoom } from "$lib/stores/rooms.svelte";
       to: `import { accountsState, ensurePushTag } from "$lib/stores/accounts.svelte";
 import { LEGACY_PUSH_ACCOUNT_FIELD, PUSH_TAG_FIELD, pushTagPayload } from "$lib/utils/pushTag";
 `,
-      marker: `import { accountsState, ensurePushTag }`,
     },
     {
-      kinds: ["program"],
       contains: `// User tapped a notification`,
       from: `        (action) => {
             if (isIos()) {
@@ -143,12 +121,8 @@ import { LEGACY_PUSH_ACCOUNT_FIELD, PUSH_TAG_FIELD, pushTagPayload } from "$lib/
             );
         },
 `,
-      marker: `runExpoNotificationAction(
-                action.actionId,`,
     },
     {
-      kinds: ["program"],
-      contains: `function runIosNotificationAction(`,
       from: `/**
  * iOS notification taps and actions reach the same window hooks the Android
  * MainActivity calls. On a cold start AppShell may not have defined them yet,
@@ -168,11 +142,8 @@ function expoNotificationAccount(data?: Record<string, unknown>): string | undef
 /** Wait for Zam's notification hook when a tap starts the app. */
 function runExpoNotificationAction(
 `,
-      marker: `function expoNotificationAccount(`,
     },
     {
-      kinds: ["program"],
-      contains: `export async function dismissNativeRoomNotifications(`,
       from: `/**
  * Take down \`userId\`'s Android notifications of rooms that have been read
  * (here or on another device). MatrixMessagingService posts one per account
@@ -222,7 +193,6 @@ export async function dismissNativeRoomNotifications(
             return !data?.[PUSH_TAG_FIELD] && accountsState.registry.activeUserId === userId;
         });
 `,
-      marker: `Remove delivered Expo notifications`,
     },
   ]);
 }

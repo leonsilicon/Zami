@@ -1,10 +1,9 @@
-import type { Change } from "#codemod";
+import type { Change } from "@-/com.leonsilicon.zami.configs.patches.codemods";
 
 export const matrixChanges: Change[] = [
   [
     '} from "./roomListCache";',
     '} from "./roomListCache";\nimport { newestOf } from "@-/com.leonsilicon.zami.plugins/web";',
-    "import { newestOf }",
   ],
   [
     "export function getLatestTimelineEvent(room: Room): MatrixEvent | undefined {",
@@ -82,7 +81,6 @@ export function onRecentRoomMessagesChanged(callback: () => void): () => void {
 }
 
 export function getLatestTimelineEvent(room: Room): MatrixEvent | undefined {`,
-    "export function getRecentRoomMessages(",
   ],
 ];
 
@@ -95,12 +93,10 @@ export const notificationsChanges: Change[] = [
     import { roomsState } from "$lib/stores/rooms.svelte";
     import { ignoredUsersState } from "$lib/stores/ignoredUsers.svelte";
     import { untrack } from "svelte";`,
-    "import { eventPreviewText }",
   ],
   [
     "        fetchServerNotifications,",
     "        fetchServerNotifications,\n        getRecentRoomMessages,\n        onRecentRoomMessagesChanged,",
-    "        onRecentRoomMessagesChanged,",
   ],
   [
     `        onClose: () => void;
@@ -159,22 +155,18 @@ export const notificationsChanges: Change[] = [
         if (appStoreBuild) void contentFilter.phrases;
         refreshRecent?.();
     });`,
-    "recentMessages?: boolean",
   ],
   [
     "    $effect(() => {\n        refresh();",
     "    $effect(() => {\n        if (recentMessages) return;\n        refresh();",
-    "if (recentMessages) return;\n        refresh();",
   ],
   [
     "        read: boolean;\n    }",
     "        read: boolean;\n        threadRootId?: string | null;\n    }",
-    "threadRootId?: string | null;",
   ],
   [
     "        void notificationsState.tick;",
     "        if (recentMessages) return recentItems;\n        void notificationsState.tick;",
-    "if (recentMessages) return recentItems;",
   ],
   [
     `    function jump(roomId: string, eventId: string) {
@@ -198,7 +190,6 @@ export const notificationsChanges: Change[] = [
         }
         onClose?.();
     }`,
-    "function jump(item: DisplayItem)",
   ],
   [
     `    class="{interfaceState.isMobile
@@ -207,7 +198,6 @@ export const notificationsChanges: Change[] = [
     `    class={recentMessages
         ? "zami-recent-messages"
         : (interfaceState.isMobile ? "" : "w-80 ") + "h-full flex flex-col bg-zam-backgroundSecondary border-l border-zam-divider"}`,
-    'class={recentMessages\n        ? "zami-recent-messages"',
   ],
   [
     `    <div
@@ -219,36 +209,26 @@ export const notificationsChanges: Change[] = [
     <div
         class="h-12 flex items-center gap-2 px-4 py-3 border-b border-zam-divider flex-shrink-0"
     >`,
-    'class="zami-tab-heading"',
   ],
   [
     '    </div>\n\n    <div class="flex-1 overflow-y-auto">',
     '    </div>\n    {/if}\n\n    <div class="flex-1 overflow-y-auto">',
-    '    {/if}\n\n    <div class="flex-1 overflow-y-auto">',
   ],
   [
     '{#if loading && serverSupport === "unknown"}',
     '{#if !recentMessages && loading && serverSupport === "unknown"}',
-    "{#if !recentMessages && loading",
   ],
   [
     '{t("notificationsPanel.noNotifications")}',
     '{t(recentMessages ? "zami.noRecentMessages" : "notificationsPanel.noNotifications")}',
-    't(recentMessages ? "zami.noRecentMessages"',
   ],
   [
     '<div class="p-2 space-y-1">',
     '<div class={recentMessages ? "zami-recent-list" : "p-2 space-y-1"}>',
-    'class={recentMessages ? "zami-recent-list"',
   ],
-  [
-    "onclick={() => jump(n.roomId, n.eventId)}",
-    "onclick={() => jump(n)}",
-    "onclick={() => jump(n)}",
-  ],
+  ["onclick={() => jump(n.roomId, n.eventId)}", "onclick={() => jump(n)}"],
   [
     'class="block w-full text-start p-2 rounded-lg hover:bg-zam-messageHover transition-colors cursor-pointer border-s-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-zam-accent {n.read',
     'class="zami-notification-row block w-full text-start p-2 rounded-lg hover:bg-zam-messageHover transition-colors cursor-pointer border-s-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-zam-accent {n.read',
-    'class="zami-notification-row ',
   ],
 ];

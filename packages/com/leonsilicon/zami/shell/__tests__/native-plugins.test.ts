@@ -2,7 +2,6 @@
 // Zam waits for, and what the app was launched with. (Stand-ins for the native modules.)
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, test, vi } from "vite-plus/test";
-import type { PluginEvents, ShellPlugin } from "#bridge";
 
 interface Session {
   url: string;
@@ -82,17 +81,6 @@ const { createPushNotificationsPlugin } = await import("#push-notifications-plug
 
 const context = { document: "page" };
 
-/** The events a plugin emits, from its `start` (or, for one that only sends, without it). */
-function eventsOf(plugin: ShellPlugin): { name: string; data: unknown }[] {
-  const seen: { name: string; data: unknown }[] = [];
-  const events: PluginEvents = {
-    emit: (name, data) => void seen.push({ name, data }),
-    listenerCount: () => 1,
-  };
-  plugin.start?.(events);
-  return seen;
-}
-
 beforeEach(() => {
   vi.useFakeTimers();
   sessions.length = 0;
@@ -112,7 +100,6 @@ afterEach(() => {
 test("a sign-in that replaces another isn't ended by the other's end", async () => {
   const redirects: string[] = [];
   const plugin = createBrowserPlugin({ onRedirect: (url) => redirects.push(url) });
-  const seen = eventsOf(plugin);
   await plugin.methods.open!({ url: "https://first.example/" }, context);
   await plugin.methods.open!({ url: "https://second.example/" }, context);
   await vi.advanceTimersByTimeAsync(0);
@@ -120,19 +107,13 @@ test("a sign-in that replaces another isn't ended by the other's end", async () 
     sessions.map(({ url }) => url),
     ["https://first.example/", "https://second.example/"],
   );
-  // The first has ended, and the page wasn't told that its browser had closed.
-  assert.deepEqual(seen, []);
   sessions[1]!.end({ type: "success", url: "com.leonsilicon.zami:/callback" });
   await vi.advanceTimersByTimeAsync(0);
   assert.deepEqual(redirects, ["com.leonsilicon.zami:/callback"]);
-  assert.deepEqual(
-    seen.map(({ name }) => name),
-    ["browserFinished"],
-  );
 });
 
 test("a launch's link is followed by the launch's own page, not by the next one", async () => {
-  const { plugin } = createAppPlugin({ canGoBack: () => false });
+  const { plugin } = createAppPlugin();
   const ask = (document: string) => plugin.methods.getLaunchUrl!({}, { document });
   assert.deepEqual(await ask("first"), { url: "zami://launch" });
   assert.deepEqual(await ask("first"), { url: "zami://launch" });

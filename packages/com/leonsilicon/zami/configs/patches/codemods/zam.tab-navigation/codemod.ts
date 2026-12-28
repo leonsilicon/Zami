@@ -1,12 +1,10 @@
 import type { SgRoot } from "@codemod.com/jssg-types/main";
-import { editNodes } from "@-/com.leonsilicon.zami.configs.patches.codemods";
+import { editText, type Change } from "@-/com.leonsilicon.zami.configs.patches.codemods";
 import { matrixChanges, notificationsChanges } from "#recent";
 import { messageAreaChanges, roomsChanges } from "#rooms";
 import { footerChanges, profileChanges, settingsChanges } from "#settings";
 import { shellChanges } from "#shell";
 import { spaceChanges } from "#spaces";
-
-export type Change = [from: string, to: string, marker: string];
 
 const changes: Record<string, Change[]> = {
   "AppShell.svelte": shellChanges,
@@ -22,7 +20,6 @@ const changes: Record<string, Change[]> = {
     [
       "    sidebar: null as SidebarId | null,",
       '    sidebar: null as SidebarId | null,\n    zamiTab: "home" as "home" | "notifications" | "servers" | "settings" | "profile",',
-      'zamiTab: "home" as',
     ],
   ],
 };
@@ -41,19 +38,14 @@ const strings: Record<string, [servers: string, empty: string]> = {
 
 export default function codemod(root: SgRoot): string | null {
   const file = root.filename().split("/").at(-1) ?? "";
-  const kinds = [String(root.root().kind())];
   const locale = strings[file.replace(/\.ts$/, "")];
   const edits: Change[] = locale
     ? [
         [
           '    "common.settings":',
           `    "zami.servers": ${JSON.stringify(locale[0])},\n    "zami.noRecentMessages": ${JSON.stringify(locale[1])},\n    "common.settings":`,
-          '"zami.servers":',
         ],
       ]
     : (changes[file] ?? []);
-  return editNodes(
-    root,
-    edits.map(([from, to, marker]) => ({ kinds, contains: from, from, to, marker })),
-  );
+  return editText(root, edits);
 }

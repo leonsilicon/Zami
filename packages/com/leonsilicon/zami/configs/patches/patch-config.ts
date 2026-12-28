@@ -13,8 +13,8 @@ export type PatchTarget =
   | {
       kind: "npm";
       npmPackage: string;
-      /** Installed versions to patch; every installed version when absent. */
-      versions: string[] | undefined;
+      /** Installed versions to patch. */
+      versions: string[];
     }
   | {
       kind: "source";
@@ -29,22 +29,7 @@ export interface PatchConfig {
 
 const LANGUAGES: Record<string, string> = {
   ".ts": "typescript",
-  ".mts": "typescript",
-  ".cts": "typescript",
-  ".tsx": "tsx",
   ".js": "javascript",
-  ".mjs": "javascript",
-  ".cjs": "javascript",
-  ".jsx": "javascript",
-  ".json": "json",
-  ".java": "java",
-  ".kt": "kotlin",
-  ".swift": "swift",
-  ".m": "cpp",
-  ".mm": "cpp",
-  ".h": "cpp",
-  ".css": "css",
-  ".html": "html",
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -80,18 +65,11 @@ export function parsePatchConfig(raw: string, configPath: string): PatchConfig {
   const bundles = parsed.bundles.map((bundle) => parseBundle(bundle, configPath));
   if (typeof parsed.npmPackage === "string") {
     const versions = parsed.versions;
-    if (
-      versions !== undefined &&
-      !(Array.isArray(versions) && versions.every((v) => typeof v === "string"))
-    ) {
+    if (!Array.isArray(versions) || !versions.every((v) => typeof v === "string")) {
       throw new Error(`${configPath}: "versions" is a list of version strings`);
     }
     return {
-      target: {
-        kind: "npm",
-        npmPackage: parsed.npmPackage,
-        versions: versions as string[] | undefined,
-      },
+      target: { kind: "npm", npmPackage: parsed.npmPackage, versions },
       bundles,
     };
   }

@@ -1,5 +1,4 @@
 .expo/
 ios/
 android/
-*.tsbuildinfo
 .build/

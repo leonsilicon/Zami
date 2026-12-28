@@ -14,7 +14,6 @@ import {
   constants,
   cpSync,
   existsSync,
-  lstatSync,
   mkdirSync,
   readdirSync,
   readFileSync,
@@ -38,8 +37,6 @@ import {
 import { readZamBlobs, zamTree, type TreeEntry } from "@-/com.github.az4521.zam";
 import { repoRoot, ZAM_PATH } from "@-/com.leonsilicon.zami.paths";
 import { withLock } from "#lock";
-
-export { zamTree };
 
 /** The directory the native apps copy into their bundles, inside the output directory. */
 export const WEB_DIR_NAME = "zami-web";
@@ -100,15 +97,12 @@ function checkChunks(buildDir: string): void {
 }
 
 /** Where the homeserver sends this device's pushes: Zami's own gateway. */
-export const DEFAULT_PUSH_GATEWAY_URL = "https://zami-push.leonsilicon.com/_matrix/push/v1/notify";
+const DEFAULT_PUSH_GATEWAY_URL = "https://zami-push.leonsilicon.com/_matrix/push/v1/notify";
 
-export function cacheDir(): string {
-  return (
-    process.env.ZAMI_WEB_CACHE ??
-    (process.platform === "darwin"
-      ? join(homedir(), "Library/Caches/zami/web")
-      : join(process.env.XDG_CACHE_HOME ?? join(homedir(), ".cache"), "zami/web"))
-  );
+function cacheDir(): string {
+  return process.platform === "darwin"
+    ? join(homedir(), "Library/Caches/zami/web")
+    : join(process.env.XDG_CACHE_HOME ?? join(homedir(), ".cache"), "zami/web");
 }
 
 /** Where `buildWeb` puts the app by default: the directory the native projects read. */
@@ -174,20 +168,12 @@ export function exportTree(
     mkdirSync(dirname(target), { recursive: true });
     const content = blobs.get(entry.sha);
     if (content === undefined) throw new Error(`git cat-file: no blob for ${entry.path}`);
-    if (existsSync(target) || isDanglingLink(target)) rmSync(target, { force: true });
+    rmSync(target, { force: true });
     if (entry.mode === "120000") symlinkSync(content.toString("utf8"), target);
     else writeFileSync(target, content, { mode: entry.mode === "100755" ? 0o755 : 0o644 });
   }
   writeFileSync(manifestPath, JSON.stringify(next));
   return changed.length;
-}
-
-function isDanglingLink(path: string): boolean {
-  try {
-    return lstatSync(path).isSymbolicLink();
-  } catch {
-    return false;
-  }
 }
 
 function hash(...parts: (string | Buffer)[]): string {
@@ -214,7 +200,8 @@ async function run(
 }
 
 /** The build-time settings (Vite's `VITE_*`), from Zami's environment. */
-export function buildEnv(env: NodeJS.ProcessEnv = process.env): Record<string, string> {
+function buildEnv(): Record<string, string> {
+  const { env } = process;
   const settings: Record<string, string> = {
     VITE_PUSH_GATEWAY_URL: env.EXPO_PUBLIC_PUSH_GATEWAY_URL || DEFAULT_PUSH_GATEWAY_URL,
   };
@@ -224,7 +211,7 @@ export function buildEnv(env: NodeJS.ProcessEnv = process.env): Record<string, s
   return settings;
 }
 
-export interface BuildWebOptions {
+interface BuildWebOptions {
   /** The repository; defaults to the one around the working directory. */
   root?: string;
   /** Where to put the app (in `<outDir>/zami-web`); defaults to apps/zami/.build/web. */
@@ -233,15 +220,6 @@ export interface BuildWebOptions {
   force?: boolean;
   /** App Store assets with an isolated synthetic Matrix session for simulator capture. */
   screenshots?: boolean;
-  log?: (line: string) => void;
-}
-
-export interface BuildWebResult {
-  /** The directory holding the app (`index.html`, `_app/`, …). */
-  dir: string;
-  /** Changes whenever the app does: the native projects' build phases compare it. */
-  version: string;
-  built: boolean;
 }
 
 const BUILT_MARKER = ".zami-web-build";
@@ -264,10 +242,13 @@ export function pruneBuilds(dir: string, kept = KEPT_BUILDS): void {
   for (const { path } of builds.slice(kept)) rmSync(path, { recursive: true, force: true });
 }
 
-/** Builds Zam's web app (each step only when its inputs changed) and copies it to `outDir`. */
-export async function buildWeb(options: BuildWebOptions = {}): Promise<BuildWebResult> {
+/**
+ * Builds Zam's web app (each step only when its inputs changed) and copies it to `outDir`.
+ * Returns the directory holding the app (`index.html`, `_app/`, …).
+ */
+export async function buildWeb(options: BuildWebOptions = {}): Promise<string> {
   const root = options.root ?? repoRoot();
-  const log = options.log ?? ((line: string) => console.error(line));
+  const log = (line: string): void => console.error(line);
   const outDir = options.outDir ?? defaultOutDir(root);
   const target = join(outDir, WEB_DIR_NAME);
   const entries = zamTree(root);
@@ -301,7 +282,7 @@ export async function buildWeb(options: BuildWebOptions = {}): Promise<BuildWebR
     ...entries.map((entry) => `${entry.path}:${entry.mode}:${entry.sha}`),
   );
 
-  if (!options.force && holdsBuild(target, version)) return { dir: target, version, built: false };
+  if (!options.force && holdsBuild(target, version)) return target;
 
   await withLock(
     join(cacheDir(), "lock"),
@@ -333,7 +314,7 @@ export async function buildWeb(options: BuildWebOptions = {}): Promise<BuildWebR
     () => log("Waiting for another build of the web app to finish"),
   );
   log(`Zam's web app is in ${target}`);
-  return { dir: target, version, built: true };
+  return target;
 
   /** Builds the app in `src`, the cache's copy of Zam's tree, as its `build`. */
   async function buildIn(src: string): Promise<void> {

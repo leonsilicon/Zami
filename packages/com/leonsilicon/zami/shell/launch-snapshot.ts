@@ -30,31 +30,22 @@ function warn(error: unknown): void {
  * opens on (`view`; null: nothing, the account signed out).
  */
 export function saveLaunchSnapshot(view: LaunchView | null, window: LaunchWindow): void {
-  try {
-    if (view === null) {
-      void ZamiShellNative.clearLaunchSnapshot().catch(warn);
-      return;
-    }
-    void ZamiShellNative.saveLaunchSnapshot({
-      key: view.key,
-      whole: view.whole,
-      shown: view.shown && !window.keyboard,
-      look: view.look,
-      contentTop: window.top,
-      chromeTop: view.chromeTop === null ? null : window.top + view.chromeTop,
-      background: argb(view.background) ?? argb(window.theme) ?? 0xffffffff,
-    }).catch(warn);
-  } catch (error) {
-    // (A native build older than this code has no snapshot to keep.)
-    warn(error);
+  if (view === null) {
+    void ZamiShellNative.clearLaunchSnapshot().catch(warn);
+    return;
   }
+  void ZamiShellNative.saveLaunchSnapshot({
+    key: view.key,
+    whole: view.whole,
+    shown: view.shown && !window.keyboard,
+    look: view.look,
+    contentTop: window.top,
+    chromeTop: view.chromeTop === null ? null : window.top + view.chromeTop,
+    background: argb(view.background) ?? argb(window.theme) ?? 0xffffffff,
+  }).catch(warn);
 }
 
 /** Takes this launch's picture off: the web view has painted. */
 export function hideLaunchSnapshot(): void {
-  try {
-    void ZamiShellNative.hideLaunchSnapshot().catch(warn);
-  } catch (error) {
-    warn(error);
-  }
+  void ZamiShellNative.hideLaunchSnapshot().catch(warn);
 }

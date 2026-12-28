@@ -22,7 +22,7 @@ export async function runDev(
   cwd = process.cwd(),
 ): Promise<number> {
   const app = appDir(cwd);
-  if (target !== "start") await buildWeb({ log: (line) => console.error(line) });
+  if (target !== "start") await buildWeb();
   const expoCli = createRequire(join(app, "package.json")).resolve("expo/bin/cli");
   const child = spawn(process.execPath, [expoCli, EXPO_COMMANDS[target], ...args], {
     cwd: app,

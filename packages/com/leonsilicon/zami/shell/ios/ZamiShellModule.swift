@@ -44,7 +44,7 @@ public class ZamiShellModule: Module {
     }
 
     // The picture a launch shows until the web view has painted: see ZamiLaunchSnapshot.
-    AsyncFunction("saveLaunchSnapshot") { (view: ZamiLaunchView) -> Bool in
+    AsyncFunction("saveLaunchSnapshot") { (view: ZamiLaunchView) in
       ZamiLaunchSnapshot.shared.save(view)
     }.runOnQueue(.main)
 

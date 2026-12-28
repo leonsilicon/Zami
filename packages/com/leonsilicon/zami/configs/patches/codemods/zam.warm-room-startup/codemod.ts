@@ -3,25 +3,20 @@ import { editNodes } from "@-/com.leonsilicon.zami.configs.patches.codemods";
 
 const clientEdits = [
   {
-    kinds: ["program"],
     contains: 'from "./roomListCache";',
     from: "    loadHierarchies,",
     to: `    loadHierarchies,
     restoreCachedTimeline,`,
-    marker: "    restoreCachedTimeline,",
   },
   {
-    kinds: ["program"],
     contains: "function createAuthenticatedClient(",
     from: `    accessTokenExpiresAt?: number;
 }): Promise<MatrixClient> {`,
     to: `    accessTokenExpiresAt?: number;
     restore?: boolean;
 }): Promise<MatrixClient> {`,
-    marker: "    restore?: boolean;",
   },
   {
-    kinds: ["program"],
     contains: "function createAuthenticatedClient(",
     from: "    const { oauth, accessTokenExpiresAt, ...clientOpts } = opts;",
     to: `    const { oauth, accessTokenExpiresAt, restore, ...clientOpts } = opts;
@@ -29,10 +24,8 @@ const clientEdits = [
     const savedRooms = restore
         ? loadSnapshot(snapshotKey(opts.userId, opts.deviceId))
         : undefined;`,
-    marker: "    const savedRooms = restore",
   },
   {
-    kinds: ["program"],
     contains: "function createAuthenticatedClient(",
     from: `    installClient(client);
 
@@ -41,10 +34,8 @@ const clientEdits = [
     if (savedRooms) pendingRoomLists.set(client, savedRooms);
 
     // Warm the /versions cache.`,
-    marker: "if (savedRooms) pendingRoomLists.set(client, savedRooms);",
   },
   {
-    kinds: ["program"],
     contains: "function reconnect(",
     from: `        deviceId,
         ...oauth,
@@ -55,10 +46,8 @@ const clientEdits = [
         restore: true,
     });
 }`,
-    marker: "        restore: true,",
   },
   {
-    kinds: ["program"],
     contains: "function startSync(",
     from: `            // Classic /sync delivers the whole room list in one (cached or live)
             // pass; sliding sync reports completion from its list windows.
@@ -71,10 +60,8 @@ const clientEdits = [
                 (state === "PREPARED" || state === "SYNCING")
             )
                 markRoomListComplete(client);`,
-    marker: "// Classic /sync's cached PREPARED",
   },
   {
-    kinds: ["program"],
     contains: "function startSync(",
     from: `    // Without crypto, sync would still receive the room keys other sessions
     // send this one and acknowledge them, and the server deletes what was
@@ -123,10 +110,8 @@ const clientEdits = [
         const slidingSync = await buildSlidingSync(client, {
             keepToDeviceOnServer: cryptoDown,
 `,
-    marker: "const watchKeysVerdict = (): void => {",
   },
   {
-    kinds: ["program"],
     contains: "function startSync(",
     from: `                ),
         });
@@ -137,10 +122,8 @@ const clientEdits = [
         if (!canStart()) return;
         if (receiptsLoadedClient !== client) {
 `,
-    marker: "if (!canStart()) return;\n        if (receiptsLoadedClient !== client)",
   },
   {
-    kinds: ["program"],
     contains: "function startSync(",
     from: `            setSyncHeldForCrypto(true);
             onStateChange("STOPPED");
@@ -159,10 +142,8 @@ const clientEdits = [
             slidingSync: slidingSync,
             initialSyncLimit: 8,
 `,
-    marker: "const options = {\n            slidingSync: slidingSync,",
   },
   {
-    kinds: ["program"],
     contains: "function startSync(",
     from: `            // thread filter in getTimelineMessages hides it from view entirely.
             threadSupport: true,
@@ -263,21 +244,16 @@ const clientEdits = [
 
     if (!ownedClient(owner)) dispose();
     return dispose;`,
-    marker: "// The SDK marks the client as running before it awaits /versions.",
   },
   {
-    kinds: ["program"],
     contains: "function startSync(",
     from: `    await hydrateRoomListCache(client, preferredRoomId);
     bootMark("roomlist-hydrated");`,
     to: `    const restoring = pendingRoomLists.has(client);
     await hydrateRoomListCache(client);
     bootMark("roomlist-hydrated");`,
-    marker: "    const restoring = pendingRoomLists.has(client);",
   },
   {
-    kinds: ["program"],
-    contains: "async function hydrateRoomListCache(",
     from: `async function hydrateRoomListCache(
     client: MatrixClient,
     preferredRoomId?: string | null,
@@ -477,23 +453,8 @@ async function hydrateRoomListCache(client: MatrixClient): Promise<void> {
 }
 
 `,
-    marker: "function afterCachedRoomPaint()",
   },
   {
-    kinds: ["program"],
-    contains: "const SNAPSHOT_SAVE_INTERVAL_MS",
-    from: `// A cached event with its key present decrypts from the local store in a few
-// milliseconds. With a key missing the SDK may consult key backup, which can
-// hit the network, so the boot paint waits at most this long for the landing
-// room and then lets the rest fill in behind the neutral "decrypting" row.
-const PREFERRED_DECRYPT_WAIT_MS = 500;
-
-`,
-    to: "\n",
-    marker: "roomListCache = materializeSnapshot(client, snapshot, true);",
-  },
-  {
-    kinds: ["program"],
     contains: "function decryptCachedEvents(",
     from: `    skipRoomId?: string | null,
 ): Promise<void> {
@@ -518,64 +479,29 @@ const PREFERRED_DECRYPT_WAIT_MS = 500;
         if (roomListCache !== cache || matrixClient !== client || backgroundReleased) return;
         if (room !== preferred && shown(room)) await decryptRoomEvents(client, room);
     }`,
-    marker: "    const preferred = preferredRoomId ? cache.rooms.get(preferredRoomId) : undefined;",
   },
   {
-    kinds: ["program"],
     contains: "function getTimelineMessages(",
     from: "    pruneDeliveredEchoes(room);",
     to: `    restoreCachedTimeline(room);
     pruneDeliveredEchoes(room);`,
-    marker: "    restoreCachedTimeline(room);",
-  },
-  {
-    kinds: ["program"],
-    contains: "function startSync(",
-    from: `     * The room the app is about to open. Its cached encrypted tail is
-     * decrypted before the cache is published so the first timeline paint is
-     * already cleartext. Other cached rooms decrypt in the background.`,
-    to: "     * Prefer the last open room when decrypting cached previews after paint.",
-    marker: "Prefer the last open room when decrypting cached previews",
   },
 ];
 
 const roomListCacheEdits = [
   {
-    kinds: ["program"],
-    contains: 'import type { SpaceChildInfo } from "./client";',
     from: 'import type { SpaceChildInfo } from "./client";',
     to: `import type { SpaceChildInfo } from "./client";
 import { latestMessage } from "$lib/utils/roomPreview";`,
-    marker: 'import { latestMessage } from "$lib/utils/roomPreview";',
   },
   {
-    kinds: ["program"],
     contains: "function loadSnapshot(",
     from: "if (!snap || snap.v !== SNAPSHOT_VERSION) return null;",
     to: `if (snap?.v !== SNAPSHOT_VERSION ||
             !Array.isArray(snap.rooms) || !Array.isArray(snap.accountData))
             return null;`,
-    marker: "!Array.isArray(snap.rooms) || !Array.isArray(snap.accountData)",
   },
   {
-    kinds: ["program"],
-    contains: "const MAX_CACHED_EVENTS",
-    from: `// Recent timeline events kept per room so a boot with no network can show the
-// conversation instead of an empty pane. Wire events only: encrypted rooms
-// cache the ciphertext the SDK's own store already holds. Decryption is NOT
-// part of materialising (there is no decrypt call there): client.ts decrypts
-// the room about to be opened before publishing the cache, then the rest in
-// the background. Until that pass reaches an event, the timeline renders a
-// neutral "decrypting" row, never the missing-keys copy.
-`,
-    to: `// Keep a cached conversation per room. Encrypted events are saved in wire
-// form. During startup, load the newest room preview and its timeline tail.
-`,
-    marker: "// Keep a cached conversation per room.",
-  },
-  {
-    kinds: ["program"],
-    contains: "function materializeSnapshot(",
     from: `/** Turn a snapshot back into detached, read-only Room objects. */
 export function materializeSnapshot(
     client: MatrixClient,
@@ -614,10 +540,8 @@ export function materializeSnapshot(
     deferTimelines = false,
 ): MaterializedCache {
 `,
-    marker: "const deferredTimelines = new WeakMap",
   },
   {
-    kinds: ["program"],
     contains: "function materializeSnapshot(",
     from: `                for (const raw of replay) {
                     set.addEventToTimeline(toEvent(raw), timeline, {`,
@@ -627,7 +551,6 @@ export function materializeSnapshot(
                 if (first > 0) deferredTimelines.set(room, replay.slice(0, first));
                 for (let i = first; i < replay.length; i++) {
                     set.addEventToTimeline(toEvent(replay[i]), timeline, {`,
-    marker: "const preview = deferTimelines",
   },
 ];
 

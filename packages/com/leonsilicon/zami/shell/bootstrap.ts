@@ -55,7 +55,6 @@ const SOURCE = String.raw`(function (config) {
   var nextId = 1;
   var cap = window.Capacitor || (window.Capacitor = {});
   cap.PluginHeaders = config.headers;
-  cap.isLoggingEnabled = false;
 
   function toNative(pluginId, methodName, options, stored) {
     var callbackId = documentId + ":" + nextId++;
@@ -77,17 +76,12 @@ const SOURCE = String.raw`(function (config) {
     return callbackId;
   }
 
-  cap.toNative = toNative;
   cap.nativePromise = function (pluginId, methodName, options) {
     return new Promise(function (resolve, reject) {
       toNative(pluginId, methodName, options, { resolve: resolve, reject: reject });
     });
   };
   cap.nativeCallback = function (pluginId, methodName, options, callback) {
-    if (typeof options === "function") {
-      callback = options;
-      options = undefined;
-    }
     var stored = { callback: callback };
     if (methodName === "addListener") stored.listensTo = pluginId;
     return toNative(pluginId, methodName, options, stored);
@@ -105,11 +99,8 @@ const SOURCE = String.raw`(function (config) {
       stored.resolve(result.data);
       return;
     }
-    var error = new Error((result.error && result.error.message) || "The native call failed");
-    if (result.error) {
-      error.code = result.error.code;
-      error.data = result.error.data;
-    }
+    var error = new Error(result.error.message || "The native call failed");
+    error.code = result.error.code;
     stored.reject(error);
   };
 
@@ -196,9 +187,7 @@ const SOURCE = String.raw`(function (config) {
   }
 
   window.__zamiShell = {
-    platform: config.platform,
     appId: config.appId,
-    plugins: config.headers.map(function (h) { return h.name; }),
     post: post,
     watchBottomInset: watchBottomInset,
   };

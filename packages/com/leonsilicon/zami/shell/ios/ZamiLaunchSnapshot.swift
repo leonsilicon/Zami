@@ -212,11 +212,11 @@ final class ZamiLaunchSnapshot {
     endLeaving = nil
   }
 
-  /// Keeps a picture of the window for the next launch, if it shows `view` whole; true if it
-  /// took one. Without a new picture, the one that's kept stands in for a page that shows the
-  /// same thing, and otherwise keeps only its chrome, or goes if the app looks different now.
+  /// Keeps a picture of the window for the next launch, if it shows `view` whole.
+  /// Without a new picture, the one that's kept stands in for a page that shows the same
+  /// thing, and otherwise keeps only its chrome, or goes if the app looks different now.
   /// (Main thread.)
-  func save(_ view: ZamiLaunchView) -> Bool {
+  func save(_ view: ZamiLaunchView) {
     var image: UIImage?
     if view.whole && view.shown {
       if UIApplication.shared.applicationState == .active {
@@ -238,7 +238,7 @@ final class ZamiLaunchSnapshot {
           self.write(info)
         }
       }
-      return false
+      return
     }
     let info = Info(
       key: view.key, look: view.look, whole: true, contentTop: view.contentTop, chromeTop: view.chromeTop,
@@ -250,7 +250,6 @@ final class ZamiLaunchSnapshot {
       guard (try? data.write(to: self.imageURL, options: .atomic)) != nil else { return }
       self.write(info)
     }
-    return true
   }
 
   /// Forgets the picture: the account signed out. (Main thread.)

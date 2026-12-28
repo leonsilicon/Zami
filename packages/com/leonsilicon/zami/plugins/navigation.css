@@ -143,7 +143,6 @@
 .zami-server-list > button,
 .zami-server-list [data-root-id] > button,
 .zami-server-list [data-folder-inner] > button {
-  align-items: center;
   justify-content: flex-start;
   gap: 12px;
   width: 100%;

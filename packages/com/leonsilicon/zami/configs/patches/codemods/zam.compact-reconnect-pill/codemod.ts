@@ -3,12 +3,9 @@ import { editNodes } from "@-/com.leonsilicon.zami.configs.patches.codemods";
 
 /** Tuck the connection badge against the top of the safe area. */
 export default function codemod(root: SgRoot): string | null {
-  const component = [String(root.root().kind())];
   const top = "top: calc(env(safe-area-inset-top, 0px) + 0.0625rem);";
   return editNodes(root, [
     {
-      kinds: component,
-      contains: 'aria-live="polite"',
       from: `<!-- Top centre, just under the room header (the same 3.5rem + safe-area
          clearance CallPipOverlay uses). A bottom corner sat on the profile
          footer on desktop and on the composer on mobile. -->
@@ -30,7 +27,6 @@ export default function codemod(root: SgRoot): string | null {
         <span
             aria-hidden="true"
             class="h-1 w-1 flex-shrink-0 rounded-full {offline`,
-      marker: top,
     },
   ]);
 }

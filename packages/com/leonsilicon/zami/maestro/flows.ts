@@ -33,14 +33,10 @@ export function readConfigFlows(suiteDir: string): string[] {
 
 /**
  * Resolves flow arguments to files. An argument is a name in the suite (`smoke`,
- * `subflows/launch-app`), the same with `.yaml`, or a path from the current directory.
+ * `subflows/launch-app`), the same with `.yaml`, or a path from `cwd`.
  * With no arguments, it's the suite in `config.yaml`.
  */
-export function resolveFlows(
-  suiteDir: string,
-  args: readonly string[],
-  cwd = process.cwd(),
-): Flow[] {
+export function resolveFlows(suiteDir: string, args: readonly string[], cwd: string): Flow[] {
   const entries = args.length > 0 ? args : readConfigFlows(suiteDir);
   return entries.map((entry) => {
     const file = /\.ya?ml$/.test(entry) ? entry : `${entry}.yaml`;

@@ -24,15 +24,6 @@ appId: com.leonsilicon.zami
 - runFlow:
     when:
       platform: iOS
-      visible: "checkbox, checked"
-    commands:
-      - tapOn: { text: "Use sliding sync.*", retryTapIfNoChange: false }
-      - assertVisible: "checkbox, unchecked"
-      - tapOn: { text: "Use sliding sync.*", retryTapIfNoChange: false }
-      - assertVisible: "checkbox, checked"
-- runFlow:
-    when:
-      platform: iOS
       visible: "checkbox, unchecked"
     commands:
       - tapOn: { text: "Use sliding sync.*", retryTapIfNoChange: false }

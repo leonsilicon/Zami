@@ -81,9 +81,9 @@ object ZamiLaunchSnapshot {
     fun copy(whole: Boolean) = Info(key, look, whole, contentTop, chromeTop, background, width, height)
 
     companion object {
-      fun parse(text: String): Info? = try {
+      fun parse(text: String): Info {
         val json = JSONObject(text)
-        Info(
+        return Info(
           json.getString("key"),
           json.getString("look"),
           json.getBoolean("whole"),
@@ -93,8 +93,6 @@ object ZamiLaunchSnapshot {
           json.getInt("width"),
           json.getInt("height"),
         )
-      } catch (error: Exception) {
-        null
       }
     }
   }
@@ -287,12 +285,12 @@ object ZamiLaunchSnapshot {
   }
 
   /**
-   * Keeps a picture of the window for the next launch, if it shows `view` whole; answers
-   * whether it took one. Without a new picture, the one that's kept stands in for a page
-   * that shows the same thing, and otherwise keeps only its chrome, or goes if the app looks
-   * different now. (Main thread.)
+   * Keeps a picture of the window for the next launch, if it shows `view` whole.
+   * Without a new picture, the one that's kept stands in for a page that shows the same
+   * thing, and otherwise keeps only its chrome, or goes if the app looks different now.
+   * (Main thread.)
    */
-  fun save(activity: Activity?, context: Context, view: ZamiLaunchView, done: (Boolean) -> Unit) {
+  fun save(activity: Activity?, context: Context, view: ZamiLaunchView) {
     val left = pending
     pending = null
     val keep = { picture: Bitmap? ->
@@ -307,7 +305,6 @@ object ZamiLaunchSnapshot {
             write(context, info.copy(whole = false))
           }
         }
-        done(false)
       } else {
         val density = context.resources.displayMetrics.density
         val info = Info(
@@ -331,7 +328,6 @@ object ZamiLaunchSnapshot {
             // The picture that was kept stays.
           }
         }
-        done(true)
       }
     }
     if (!view.whole || !view.shown) keep(null)

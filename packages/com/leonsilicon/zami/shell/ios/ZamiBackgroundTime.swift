@@ -9,12 +9,6 @@ enum ZamiBackgroundTime {
     return { task.end() }
   }
 
-  static func whileFinishing<Result>(_ name: String, _ work: () throws -> Result) rethrows -> Result {
-    let end = begin(name)
-    defer { end() }
-    return try work()
-  }
-
   /// (UIKit's background tasks can be begun and ended from any thread.)
   private final class Task {
     private let lock = NSLock()

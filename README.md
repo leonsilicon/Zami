@@ -7,8 +7,6 @@ codemods (below). The shell gives it what Zam's Android app gets from Capacitor 
 callbacks, push notifications, native storage), so Zam takes the paths it takes in a native
 app.
 
-Zami's source lives in `apps/` and `packages/` and uses ordinary filenames.
-
 ```
 repos/com/github/az4521/Zam/           pristine upstream Zam submodule
 packages/com/github/az4521/Zam/        importable workspace package for pinned Zam source
@@ -102,9 +100,7 @@ Each is a codemod in `configs/patches/codemods/` (its README says why), or Zami'
   messages are decrypted a few in each frame; and the launch page and the SDK's store are
   saved when the page isn't being used (`zam.defer-replay-crypto`, `zam.connect-at-launch`,
   `zam.quiet-sync-replay`). All of it waits while the page is touched, typed in or
-  scrolled. Before, the page's one thread was held from the moment the app was drawn
-  until every saved room was in, and then by the decryption of their messages, back to
-  back: the app was on screen and took no tap.
+  scrolled.
 - **No Zam updates** (`zam.no-zam-updates`): Zam's Android updater would offer Zam's own
   APKs and web bundles; Zami's builds come from the App Store and TestFlight.
 - **react-native-webview** (`react-native-webview`, a bun patch): hooks the shell needs to

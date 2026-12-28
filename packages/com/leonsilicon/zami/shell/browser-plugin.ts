@@ -4,7 +4,7 @@
 // Custom Tabs), which hands the redirect back as the App plugin's `appUrlOpen`, the way the
 // deep link does in Zam's Android app.
 import * as WebBrowser from "expo-web-browser";
-import { PluginError, type PluginEvents, type ShellPlugin } from "#bridge";
+import { PluginError, type ShellPlugin } from "#bridge";
 
 /**
  * The scheme Zam's sign-in redirects to: `NATIVE_SCHEME` in its loginRedirect.ts, which the
@@ -13,7 +13,6 @@ import { PluginError, type PluginEvents, type ShellPlugin } from "#bridge";
 export const LOGIN_SCHEME = "com.leonsilicon.zami";
 
 export function createBrowserPlugin(options: { onRedirect: (url: string) => void }): ShellPlugin {
-  let events: PluginEvents | null = null;
   /** The session that's open, if one is. A session's end is told apart from the next one's. */
   let current: symbol | null = null;
 
@@ -30,7 +29,7 @@ export function createBrowserPlugin(options: { onRedirect: (url: string) => void
           throw new PluginError("Must provide a URL to open");
         const session = Symbol("sign-in");
         const replaces = current !== null;
-        // (Before the last one ends: its end isn't the page's to hear of, as another follows.)
+        // (Before the last one ends: its end isn't this one's.)
         current = session;
         if (replaces) await close();
         if (current !== session) return;
@@ -47,20 +46,10 @@ export function createBrowserPlugin(options: { onRedirect: (url: string) => void
             console.warn("[zami] the sign-in browser failed", error);
           })
           .finally(() => {
-            if (current !== session) return;
-            current = null;
-            events?.emit("browserFinished");
+            if (current === session) current = null;
           });
       },
-      close: async () => {
-        await close();
-      },
-    },
-    start(pluginEvents) {
-      events = pluginEvents;
-      return () => {
-        events = null;
-      };
+      close,
     },
   };
 }

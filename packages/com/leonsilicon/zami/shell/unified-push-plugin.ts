@@ -3,7 +3,7 @@
 // PushNotifications plugin, and turns push off when it can't (push.ts `initPush`). Here
 // PushNotifications always can (Expo push tokens), and there are no UnifiedPush
 // distributors to offer.
-import { PluginError, type ShellPlugin } from "#bridge";
+import type { ShellPlugin } from "#bridge";
 
 export function createUnifiedPushPlugin(): ShellPlugin {
   return {
@@ -17,9 +17,6 @@ export function createUnifiedPushPlugin(): ShellPlugin {
         gateway: null,
         fcmAvailable: true,
       }),
-      register: () => {
-        throw new PluginError("UnifiedPush distributors aren't supported", "UNAVAILABLE");
-      },
       unregister: () => undefined,
     },
   };

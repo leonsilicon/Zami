@@ -1,9 +1,9 @@
 // The home a plugin registers, and where it's written for Zam to open on it: checked
 // against the pinned Zam, whose rooms store has to read what `landOnHome` writes.
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
-import { zamDir } from "@-/com.leonsilicon.zami.paths";
+// oxlint-disable-next-line flatcap/no-unresolved-imports
+import { readZamFile } from "@-/com.github.az4521.zam";
+import { repoRoot } from "@-/com.leonsilicon.zami.paths";
 import { test } from "vite-plus/test";
 import {
   clearHome,
@@ -96,7 +96,7 @@ test("landing on a home keeps the other spaces' last rooms", () => {
 });
 
 test("Zam still keeps its last place where landOnHome writes it", () => {
-  const source = (path: string) => readFileSync(join(zamDir(import.meta.dirname), path), "utf8");
+  const source = (path: string) => readZamFile(repoRoot(import.meta.dirname), path).toString();
   const rooms = source("src/lib/stores/rooms.svelte.ts");
   const homeLastRoom = source("src/lib/utils/homeLastRoom.ts");
   const code = (text: string) => text.replace(/\s+/g, " ");

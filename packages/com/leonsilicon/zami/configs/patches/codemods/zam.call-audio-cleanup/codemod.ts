@@ -10,22 +10,18 @@ export default function codemod(root: SgRoot): string | null {
         contains: "async function leaveVoiceCallInternal()",
         from: "        for (const el of call.audioEls) {\n            el.srcObject = null;",
         to: "        for (const el of call.audioEls) {\n            el.pause();\n            el.srcObject = null;",
-        marker: "\n            el.pause();\n            el.srcObject = null;",
       },
       {
         kinds: ["function_declaration"],
         contains: "async function joinVoiceCall(",
         from: "            for (const el of call.audioEls) el.remove();\n            call.audioEls.clear();",
         to: "            for (const track of call.elByTrack.keys()) detachRemoteAudio(call, track);",
-        marker:
-          "\n            for (const track of call.elByTrack.keys()) detachRemoteAudio(call, track);",
       },
       {
         kinds: ["function_declaration"],
         contains: "function detachRemoteAudio(",
         from: "    el.srcObject = null;\n    el.remove();",
         to: "    el.pause();\n    el.srcObject = null;\n    el.remove();",
-        marker: "    el.pause();\n    el.srcObject = null;",
       },
     ]);
   }
@@ -58,7 +54,6 @@ if (typeof document !== "undefined") {
         if (![...pendingTones.values()].includes(true)) closeSoundContext();
     });
 }`,
-      marker: "function closeSoundContext()",
     },
     {
       kinds: ["function_declaration"],
@@ -73,7 +68,6 @@ if (typeof document !== "undefined") {
             gain.disconnect();
             if (pendingTones.delete(osc) && pendingTones.size === 0) closeSoundContext();
         };`,
-      marker: "pendingTones.set(osc, out !== undefined)",
     },
     {
       kinds: ["function_declaration"],
@@ -82,7 +76,6 @@ if (typeof document !== "undefined") {
             const t = ctx.currentTime;`,
       to: `            if (!ctx || !stopping.some((osc) => pendingTones.has(osc))) return;
             const t = ctx.currentTime;`,
-      marker: "stopping.some((osc) => pendingTones.has(osc))",
     },
     {
       kinds: ["function_declaration"],
@@ -93,19 +86,6 @@ if (typeof document !== "undefined") {
                 if (!pendingTones.has(osc)) continue;
                 pendingTones.set(osc, false);
                 try {`,
-      marker: "pendingTones.set(osc, false)",
-    },
-    {
-      kinds: ["function_declaration"],
-      contains: "function playPing()",
-      from: `    // Its own context, closed once the sound is over. The shared call-sound
-    // context stays open (running, silent) for the life of the app, and an
-    // output stream held open like that makes Windows turn other apps' volume
-    // down (its communications ducking) — a ping would dip the user's video
-    // until restart. A stream that lives for half a second leaves nothing to
-    // duck.`,
-      to: "    // Keep message pings independent of the shared call-sound context.",
-      marker: "Keep message pings independent",
     },
   ]);
 }

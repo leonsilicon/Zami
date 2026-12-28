@@ -27,8 +27,8 @@ const root = repoRoot();
 
 switch (command) {
   case "build": {
-    const result = await buildWeb({ root, force: values.force });
-    console.log(result.dir);
+    const dir = await buildWeb({ root, force: values.force });
+    console.log(dir);
     break;
   }
   case "serve": {
@@ -37,9 +37,9 @@ switch (command) {
       console.error(`--port must be a port number, not ${values.port}`);
       process.exit(1);
     }
-    const result = await buildWeb({ root, force: values.force });
-    await serveWeb(result.dir, port);
-    console.error(`Serving ${result.dir} on http://localhost:${port}`);
+    const dir = await buildWeb({ root, force: values.force });
+    await serveWeb(dir, port);
+    console.error(`Serving ${dir} on http://localhost:${port}`);
     console.error(
       `Start the app's dev server with EXPO_PUBLIC_ZAMI_WEB_URL=http://localhost:${port}`,
     );

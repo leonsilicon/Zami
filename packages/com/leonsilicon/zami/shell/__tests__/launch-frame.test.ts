@@ -66,7 +66,6 @@ class FakeElement {
   scrollLeft = 0;
   scrollHeight = 900;
   text = "";
-  rel = "";
   href = "";
   tagName: string;
   constructor(tagName: string) {
@@ -149,7 +148,6 @@ class FakeElement {
   querySelector(selector: string): FakeElement | null {
     return this.querySelectorAll(selector)[0] ?? null;
   }
-  blur() {}
   remove() {
     this.removed = true;
     this.parent?.children.splice(this.parent.children.indexOf(this), 1);
@@ -182,14 +180,11 @@ interface Launch {
   search?: string;
   activeUserId?: string | null;
   homes?: Record<string, unknown>;
-  /** Leaves the page the frame was drawn from in the window's `page`. */
-  keep?: boolean;
 }
 
 interface Frame {
   element: FakeElement;
   userId: string;
-  chrome: boolean;
   roomId: string | null;
   tab: string | null;
   composer: FakeElement | null;
@@ -217,13 +212,8 @@ function launch(saved: unknown, options: Launch = {}) {
     zami_home: JSON.stringify(options.homes ?? { [USER]: HOME }),
   };
   const window: Record<string, unknown> = {
-    JSON,
     URL,
     URLSearchParams,
-    Object,
-    Array,
-    Number,
-    Math,
     Date: { now: () => options.now ?? 2000 },
     Element: FakeElement,
     addEventListener: () => {},
@@ -244,15 +234,11 @@ function launch(saved: unknown, options: Launch = {}) {
       createElement: (tag: string) => new FakeElement(tag),
       querySelector: (selector: string) => root.querySelector(selector),
       querySelectorAll: (selector: string) => root.querySelectorAll(selector),
-      addEventListener: () => {},
     },
   };
   window.window = window;
-  const script = launchFrameScript(options.keep ? "(window.page = PAGE)" : JSON.stringify(saved));
-  runInContext(
-    script.replace("PAGE", () => JSON.stringify(saved)),
-    createContext(window),
-  );
+  const script = launchFrameScript(`(window.page = ${JSON.stringify(saved)})`);
+  runInContext(script, createContext(window));
   const frame = window.__zamiLaunch as Frame | null | undefined;
   return { frame, posted, timers, body, root, head, meta, window };
 }
@@ -268,7 +254,7 @@ test("a launch of the same account, width and home opens on the saved page", () 
   const { frame, posted, body, root, head, meta } = launch(page);
   assert.ok(frame);
   assert.equal(body.children[0], frame.element);
-  assert.equal(frame.chrome, false);
+  assert.equal(frame.element.attributes["data-zami-launch"], "page");
   assert.equal(frame.userId, USER);
   assert.equal(frame.roomId, HOME.roomId);
   // The page's own styles come with it, and the stylesheet the launch hasn't loaded yet.
@@ -308,7 +294,7 @@ test("the app takes the frame off", () => {
 /** What a launch that doesn't open on the page draws of it: its tab bar, where it was. */
 function assertChromeOnly(frame: Frame | null | undefined): void {
   assert.ok(frame);
-  assert.equal(frame.chrome, true);
+  assert.equal(frame.element.attributes["data-zami-launch"], "chrome");
   assert.equal(frame.roomId, null);
   assert.equal(frame.composer, null);
   // What was above the bar keeps its box and loses what was in it, over the bar's colour.
@@ -334,8 +320,9 @@ test("a home that changed or went gives the old one's tab bar, not its page", ()
   assertChromeOnly(launch(page, { homes: { [USER]: moved } }).frame);
   assertChromeOnly(launch(page, { homes: {} }).frame);
   // Without a home, the page is where the app was left.
-  const left = { ...page, home: false, homeKey: "null", until: null };
-  assert.equal(launch(left, { homes: {} }).frame?.chrome, false);
+  const left = { ...page, homeKey: "null", until: null };
+  const { frame } = launch(left, { homes: {} });
+  assert.equal(frame?.element.attributes["data-zami-launch"], "page");
   assertChromeOnly(launch(left).frame);
 });
 
@@ -394,8 +381,7 @@ test("signing in or adding an account shows the sign-in form, not the page", () 
 });
 
 test("the page's text isn't kept once it's drawn", () => {
-  const saved = structuredClone(page);
-  const { window } = launch(saved, { keep: true });
+  const { window } = launch(page);
   const drawn = window.page as typeof page;
   assert.deepEqual([drawn.html, drawn.styles.length], ["", 0]);
 });

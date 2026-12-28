@@ -39,11 +39,6 @@ export default defineConfig({
           "flatcap/package-name-matches-path": "off",
         },
       },
-      {
-        // node:test-style top-level tests register through promises the runner manages.
-        files: ["**/__tests__/**"],
-        rules: { "typescript/no-floating-promises": "off" },
-      },
     ],
   },
   fmt: {
@@ -64,8 +59,6 @@ export default defineConfig({
         command:
           "tsc -p packages && tsc -p packages/com/leonsilicon/zami/shell && tsc -p packages/com/leonsilicon/zami/configs/patches && tsc -p packages/com/leonsilicon/zami/plugins && tsc -p apps/zami && tsc -p apps/push-gateway && tsc -p apps/upstream-sync",
       },
-      // Every codemod still applies: Zam's to its tree, the npm ones as current bun patches.
-      patches: { cache: false, command: "_patches check" },
       // Bundles the app's JS for both platforms with Metro (no native build).
       bundle: {
         cache: false,

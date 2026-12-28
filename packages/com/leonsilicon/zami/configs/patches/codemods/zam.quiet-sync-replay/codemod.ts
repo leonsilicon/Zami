@@ -1,11 +1,8 @@
 import type { SgRoot } from "@codemod.com/jssg-types/main";
 import { editNodes } from "@-/com.leonsilicon.zami.configs.patches.codemods";
 
-const program = ["program"];
-
 const clientEdits = [
   {
-    kinds: program,
     contains: "function onTimelineEvent(",
     from: `        // treated as new messages and drive false unread bumps/notifications.
         if (toStartOfTimeline || removed) return;
@@ -17,10 +14,8 @@ const clientEdits = [
         // once it's in, not event by event.
         if (!initialSyncComplete) return;
 `,
-    marker: "        // The backlog a launch replays (the saved sync, or a first sync) is",
   },
   {
-    kinds: program,
     contains: "function onDecryptedTimelineEvent(",
     from: `        // Scroll-up backfill and removals are never new messages.
         if (toStartOfTimeline || removed || !room) return;
@@ -37,11 +32,8 @@ const clientEdits = [
         const eventId = event.getId();
         if (!eventId) return;
         pending.set(eventId, {`,
-    marker: "        // Nor is what the saved sync replays at launch: nothing is announced",
   },
   {
-    kinds: program,
-    contains: "function onAnyReceiptEvent(",
     from: `export function onAnyReceiptEvent(
     callback: (event: MatrixEvent, room: Room) => void,
 ): () => void {
@@ -73,10 +65,8 @@ export function onAnyReceiptEvent(
     };
 }
 `,
-    marker: "const receiptSubscribers = new Set<() => void>();",
   },
   {
-    kinds: program,
     contains: "function startSync(",
     from: `            if (state === "PREPARED") {
                 if (!initialSyncComplete) {
@@ -101,14 +91,11 @@ export function onAnyReceiptEvent(
                 seedStatelessRooms();
             }
 `,
-    marker: "                const backlogIn = !initialSyncComplete;",
   },
 ];
 
 const roomsEdits = [
   {
-    kinds: program,
-    contains: "function bumpUnreadTick(",
     from: `let unreadTickQueued = false;
 export function bumpUnreadTick(): void {
     if (unreadTickQueued) return;
@@ -133,7 +120,6 @@ export function bumpUnreadTick(): void {
     }, UNREAD_BUMP_MS);
 }
 `,
-    marker: "const UNREAD_BUMP_MS = 50;",
   },
 ];
 

@@ -12,12 +12,10 @@ import type {
 /** A failed call, as the page sees it (Capacitor's `CapacitorException`). */
 export class PluginError extends Error {
   readonly code: string | undefined;
-  readonly data: unknown;
 
-  constructor(message: string, code?: string, data?: unknown) {
+  constructor(message: string, code?: string) {
     super(message);
     this.code = code;
-    this.data = data;
   }
 }
 
@@ -63,7 +61,6 @@ function callError(error: unknown): CallError {
     return {
       message: error.message,
       ...(error.code === undefined ? {} : { code: error.code }),
-      ...(error.data === undefined ? {} : { data: error.data }),
     };
   }
   if (error instanceof Error) return { message: error.message };
@@ -115,8 +112,6 @@ export class Bridge {
 
   /** Talks to `document` from now on. What an earlier one listened to went with it. */
   connect(document: string): void {
-    if (document === this.#document) return;
-    this.#listeners.clear();
     this.#document = document;
   }
 
@@ -139,7 +134,7 @@ export class Bridge {
       }
       return;
     }
-    for (const callbackId of callbacks) this.#deliver(pluginId, callbackId, data);
+    for (const callbackId of callbacks) this.#deliver(callbackId, data);
   }
 
   listenerCount(pluginId: string, eventName: string): number {
@@ -205,15 +200,13 @@ export class Bridge {
     const waiting = this.#retained.get(call.pluginId)?.get(eventName);
     if (waiting) {
       this.#retained.get(call.pluginId)?.delete(eventName);
-      for (const data of waiting) this.#deliver(call.pluginId, call.callbackId, data);
+      for (const data of waiting) this.#deliver(call.callbackId, data);
     }
   }
 
-  #deliver(pluginId: string, callbackId: string, data: unknown): void {
+  #deliver(callbackId: string, data: unknown): void {
     this.#send({
       callbackId,
-      pluginId,
-      methodName: "addListener",
       success: true,
       save: true,
       ...(data === undefined ? {} : { data }),
@@ -223,8 +216,6 @@ export class Bridge {
   #reply(call: CapacitorCall, success: boolean, data?: unknown, error?: CallError): void {
     this.#send({
       callbackId: call.callbackId,
-      pluginId: call.pluginId,
-      methodName: call.methodName,
       success,
       ...(data === undefined ? {} : { data }),
       ...(error === undefined ? {} : { error }),

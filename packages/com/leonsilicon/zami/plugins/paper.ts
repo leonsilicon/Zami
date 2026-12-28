@@ -16,7 +16,6 @@ function activate(active: boolean): void {
 }
 
 export function paperThemeStyles(): CSSStyleDeclaration | undefined {
-  if (typeof document === "undefined") return;
   const root = document.documentElement;
   if (!root.hasAttribute("data-zami-paper")) return;
   return getComputedStyle(root);

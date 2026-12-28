@@ -30,9 +30,6 @@ function permission(status: Notifications.NotificationPermissionsStatus): {
 
 interface DeliveredNotification {
   id: string;
-  title?: string;
-  subtitle?: string;
-  body?: string;
   data: Record<string, unknown>;
 }
 
@@ -42,9 +39,6 @@ function describe(notification: Notifications.Notification): DeliveredNotificati
   const data = (content.data ?? {}) as Record<string, unknown>;
   return {
     id: identifier,
-    ...(content.title ? { title: content.title } : {}),
-    ...(content.subtitle ? { subtitle: content.subtitle } : {}),
-    ...(content.body ? { body: content.body } : {}),
     data,
   };
 }

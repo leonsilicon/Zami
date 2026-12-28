@@ -6,7 +6,7 @@ the repository:
 
 ```sh
 vpx _maestro                    # the suite in config.yaml, on the zami-maestro iOS simulator
-vpx _maestro ios smoke toasts   # only these flows
+vpx _maestro ios smoke register # only these flows
 vpx _maestro android            # the connected Android emulator or device
 vpx _maestro --device "iPhone Duo" --port 8092 --build --keep-metro
 ```

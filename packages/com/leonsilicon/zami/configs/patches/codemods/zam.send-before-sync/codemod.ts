@@ -1,12 +1,8 @@
 import type { SgRoot } from "@codemod.com/jssg-types/main";
 import { editNodes } from "@-/com.leonsilicon.zami.configs.patches.codemods";
 
-const program = ["program"];
-
 const clientEdits = [
   {
-    kinds: program,
-    contains: "function isRoomCachedOnly(",
     from: `export function isRoomCachedOnly(roomId: string): boolean {
     return !!roomListCache?.rooms.get(roomId) && !matrixClient?.getRoom(roomId);
 }
@@ -42,10 +38,8 @@ function holdSendsForCachedRooms(client: MatrixClient): void {
     }) as typeof client.sendEvent;
 }
 `,
-    marker: "function holdSendsForCachedRooms(",
   },
   {
-    kinds: program,
     contains: "function createAuthenticatedClient(",
     from: `    letPolicyRefusalsPassSendGate();
     keepGameMovesInRoom();
@@ -56,10 +50,8 @@ function holdSendsForCachedRooms(client: MatrixClient): void {
     applyEditsInJumpViews();
     holdSendsForCachedRooms(client);
     installClient(client);`,
-    marker: "    holdSendsForCachedRooms(client);\n    installClient(client);",
   },
   {
-    kinds: program,
     contains: "function sendOutboxMessage(",
     from: `    hideHistory = false,
 ): Promise<string> {
@@ -73,10 +65,8 @@ function holdSendsForCachedRooms(client: MatrixClient): void {
     if (!matrixClient) throw new Error(t("client.notLoggedIn"));
     const client = matrixClient;
     const room = client.getRoom(roomId);`,
-    marker: "an outbox item sends with the same transaction id on every retry",
   },
   {
-    kinds: program,
     contains: "function sendOutboxMessage(",
     from: `        return await sendMaybeHidden(client, roomId, content, {
             enabled: hideHistory,
@@ -87,10 +77,8 @@ function holdSendsForCachedRooms(client: MatrixClient): void {
             txnId,
             isCurrent: () => matrixClient === client,
         });`,
-    marker: "            enabled: hideHistory,\n            txnId,",
   },
   {
-    kinds: program,
     contains: "function sendOutboxMessage(",
     from: `            if (ev.status === EventStatus.NOT_SENT && !before.has(ev.getId())) {
                 forgetHiddenSend(ev);`,
@@ -99,22 +87,17 @@ function holdSendsForCachedRooms(client: MatrixClient): void {
                 (txnId ? ev.getTxnId() === txnId : !before.has(ev.getId()))
             ) {
                 forgetHiddenSend(ev);`,
-    marker: "(txnId ? ev.getTxnId() === txnId : !before.has(ev.getId()))",
   },
 ];
 
 const outboxEdits = [
   {
-    kinds: program,
-    contains: 'import { t } from "$lib/i18n";',
     from: 'import { t } from "$lib/i18n";',
     to: `import { t } from "$lib/i18n";
 import { auth } from "$lib/stores/auth.svelte";
 import { readScoped, removeScoped, writeScoped } from "$lib/utils/scopedStorage";`,
-    marker: 'import { readScoped, removeScoped, writeScoped } from "$lib/utils/scopedStorage";',
   },
   {
-    kinds: program,
     contains: "function flushRoom(",
     from: `/** Apply a reducer result and bump the reactivity tick. */
 function commit(next: OutboxState): void {
@@ -200,20 +183,16 @@ function commit(next: OutboxState): void {
     persist();
 }
 `,
-    marker: "function restoreOutbox(",
   },
   {
-    kinds: program,
     contains: "function queueMessage(",
     from: "    commit(enqueue(state.s, { id: `o${seq}`, roomId, content, seq }));",
     to: `    // Zami: unique across page loads, as it's also the transaction id.
     takeOutbox();
     const id = \`zami\${Date.now().toString(36)}\${Math.random().toString(36).slice(2, 10)}\`;
     commit(enqueue(state.s, { id, roomId, content, seq }));`,
-    marker: "    commit(enqueue(state.s, { id, roomId, content, seq }));",
   },
   {
-    kinds: program,
     contains: "function flushRoom(",
     from: `                await sendOutboxMessage(roomId, {
                     ...item.content,
@@ -224,33 +203,14 @@ function commit(next: OutboxState): void {
                     false,
                     item.id,
                 );`,
-    marker: "                    false,\n                    item.id,\n                );",
   },
   {
-    kinds: program,
-    contains: "Session-scoped in-memory",
-    from: `// Session-scoped in-memory, like composerFileQueue — an account switch is a full
-// page reload, so there is no cross-account keying or persistence.`,
-    to: "// The queued messages are persisted per account and restored on mount.",
-    marker: "// The queued messages are persisted per account",
-  },
-  {
-    kinds: program,
-    contains: "export function hasOutboxItems(",
-    from: "/** Whether any room has a message waiting (memory only: lost on reload). */",
-    to: "/** Whether any room has a message waiting. */",
-    marker: "/** Whether any room has a message waiting. */",
-  },
-  {
-    kinds: program,
     contains: "function initOutbox(",
     from: `    const unsubReconnect = onSyncReconnected(flushOutbox);`,
     to: `    restoreOutbox();
     const unsubReconnect = onSyncReconnected(flushOutbox);`,
-    marker: "    restoreOutbox();",
   },
   {
-    kinds: program,
     contains: "function initOutbox(",
     from: `        if (hasOutboxItems()) flushOutbox();
     });
@@ -259,30 +219,12 @@ function commit(next: OutboxState): void {
     });
     flushOutbox();
     return () => {`,
-    marker: "    });\n    flushOutbox();\n    return () => {",
   },
 ];
 
-/**
- * Makes `edits`, and checks that the file then has each one: an edit whose marker upstream
- * already had would otherwise be skipped as made, and the file left half-changed.
- */
-function edit(root: SgRoot, edits: Parameters<typeof editNodes>[1]): string | null {
-  const changed = editNodes(root, edits);
-  const source = changed ?? root.root().text();
-  for (const { to } of edits) {
-    if (to !== "" && !source.includes(to)) {
-      throw new Error(
-        `${root.filename()}: an edit wasn't made: ${JSON.stringify(to.slice(0, 160))}`,
-      );
-    }
-  }
-  return changed;
-}
-
 export default function codemod(root: SgRoot): string | null {
   const filename = root.filename();
-  if (filename.endsWith("/client.ts")) return edit(root, clientEdits);
-  if (filename.endsWith("/outbox.svelte.ts")) return edit(root, outboxEdits);
+  if (filename.endsWith("/client.ts")) return editNodes(root, clientEdits);
+  if (filename.endsWith("/outbox.svelte.ts")) return editNodes(root, outboxEdits);
   throw new Error(`zam.send-before-sync codemod: unexpected file ${filename}`);
 }

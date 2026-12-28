@@ -1,11 +1,10 @@
-import { describe, expect, test, vi } from "vite-plus/test";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
 import { createGateway, type GatewayOptions } from "#gateway";
 import type { ExpoMessage } from "#expo";
 
 const TOKEN = "ExponentPushToken[xxxxxxxxxxxxxxxxxxxxxx]";
 const OTHER_TOKEN = "ExpoPushToken[yyyyyyyyyyyyyyyyyyyyyy]";
 const APP_ID = "com.leonsilicon.zami";
-const EXPO_URL = "https://expo.test/push/send";
 
 function device(pushkey = TOKEN, payload: Record<string, unknown> = {}) {
   return {
@@ -39,7 +38,7 @@ function eventPush(devices: unknown[], extra: Record<string, unknown> = {}) {
 function expo(answer: (messages: ExpoMessage[]) => Response = () => okTickets()) {
   const sent: { messages: ExpoMessage[]; headers: Headers }[] = [];
   const fetch = vi.fn(async (input: string, init: RequestInit) => {
-    expect(input).toBe(EXPO_URL);
+    expect(input).toBe("https://exp.host/--/api/v2/push/send");
     expect(typeof init.body).toBe("string");
     const messages = JSON.parse(init.body as string) as ExpoMessage[];
     sent.push({ messages, headers: new Headers(init.headers) });
@@ -59,10 +58,17 @@ function errorTicket(error: string): Response {
 }
 
 function gateway(options: Partial<GatewayOptions> & Pick<GatewayOptions, "fetch">) {
-  return createGateway({ appIds: [APP_ID], expoPushUrl: EXPO_URL, ...options });
+  return createGateway({ appIds: [APP_ID], ...options });
 }
 
 describe("the push gateway", () => {
+  beforeEach(() => {
+    vi.spyOn(console, "log").mockImplementation(() => {});
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   test("answers Zam's health probe", async () => {
     const response = await createGateway()(new Request("https://gateway.test/health"));
     expect(response.status).toBe(200);
@@ -70,7 +76,6 @@ describe("the push gateway", () => {
   });
 
   test("sends an event's push to Expo as an alert, with the app's fields", async () => {
-    vi.spyOn(console, "log").mockImplementation(() => {});
     const { fetch, sent } = expo();
     const payload = {
       zam_account: "@alice:example.org",
@@ -106,7 +111,6 @@ describe("the push gateway", () => {
   });
 
   test("sends no message content, and lets the app set only Expo's own fields", async () => {
-    vi.spyOn(console, "log").mockImplementation(() => {});
     const { fetch, sent } = expo();
     const payload = {
       expo: { to: OTHER_TOKEN, data: { x: 1 }, badge: 99, title: 7, unknown: "y", sound: null },
@@ -131,14 +135,12 @@ describe("the push gateway", () => {
   });
 
   test("sends a low-priority push at normal priority", async () => {
-    vi.spyOn(console, "log").mockImplementation(() => {});
     const { fetch, sent } = expo();
     await gateway({ fetch })(notifyRequest(eventPush([device()], { prio: "low" })));
     expect(sent[0]?.messages[0]?.priority).toBe("normal");
   });
 
   test("sends a push without an event as a badge update only", async () => {
-    vi.spyOn(console, "log").mockImplementation(() => {});
     const { fetch, sent } = expo();
     const payload = { zam_account: "@alice:example.org", expo: { body: "New message" } };
     await gateway({ fetch })(
@@ -155,7 +157,6 @@ describe("the push gateway", () => {
   });
 
   test("sends nothing for a push with neither an event nor counts", async () => {
-    vi.spyOn(console, "log").mockImplementation(() => {});
     const { fetch } = expo();
     const response = await gateway({ fetch })(notifyRequest({ devices: [device()] }));
     expect(await response.json()).toEqual({ rejected: [] });
@@ -163,14 +164,12 @@ describe("the push gateway", () => {
   });
 
   test("rejects a pushkey Expo says is dead", async () => {
-    vi.spyOn(console, "log").mockImplementation(() => {});
     const { fetch } = expo(() => errorTicket("DeviceNotRegistered"));
     const response = await gateway({ fetch })(notifyRequest(eventPush([device()])));
     expect(await response.json()).toEqual({ rejected: [TOKEN] });
   });
 
   test("rejects pushkeys it can't deliver to, without asking Expo", async () => {
-    vi.spyOn(console, "log").mockImplementation(() => {});
     const { fetch, sent } = expo();
     const otherApp = { ...device(OTHER_TOKEN), app_id: "moe.crafty.matrix" };
     const fcmToken = device("fcm-registration-token");
@@ -182,15 +181,13 @@ describe("the push gateway", () => {
   });
 
   test("serves any app id when none are configured", async () => {
-    vi.spyOn(console, "log").mockImplementation(() => {});
     const { fetch, sent } = expo();
     const otherApp = { ...device(), app_id: "com.example.other" };
-    await createGateway({ fetch, expoPushUrl: EXPO_URL })(notifyRequest(eventPush([otherApp])));
+    await createGateway({ fetch })(notifyRequest(eventPush([otherApp])));
     expect(sent).toHaveLength(1);
   });
 
   test("keeps a pusher whose message Expo refused for another reason", async () => {
-    vi.spyOn(console, "log").mockImplementation(() => {});
     const tooBig = expo(() => errorTicket("MessageTooBig"));
     const response = await gateway({ fetch: tooBig.fetch })(notifyRequest(eventPush([device()])));
     expect(response.status).toBe(200);
@@ -209,7 +206,6 @@ describe("the push gateway", () => {
   });
 
   test("asks the homeserver to retry when Expo is unavailable", async () => {
-    vi.spyOn(console, "log").mockImplementation(() => {});
     for (const answer of [
       () => new Response("Service Unavailable", { status: 503 }),
       () => Response.json({ errors: [{ code: "TOO_MANY_REQUESTS" }] }, { status: 429 }),

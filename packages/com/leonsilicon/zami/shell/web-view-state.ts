@@ -2,7 +2,7 @@
 // more ways than one (its process is killed, it can't load its page), and every way back is
 // the same here: a new web view, covered until its page has something to show, exactly as at
 // a launch. Nothing of React Native's, so it runs under Node in the tests.
-import { createStore, type Store } from "#store";
+import { createStore } from "#store";
 
 export interface WebViewState {
   /** The web view that's shown: another number is another one. Null: none for now. */
@@ -21,7 +21,7 @@ export const MAX_DEATHS = 3;
 export const DEATHS_WINDOW_MS = 60_000;
 
 export class WebViewLifecycle {
-  readonly state: Store<WebViewState>;
+  readonly state = createStore<WebViewState>({ instance: 0, covered: true, failure: null });
   #next = 1;
   #active = true;
   /** What the page has said this launch shows: a frame, once drawn, or none. */
@@ -29,12 +29,6 @@ export class WebViewLifecycle {
   #loaded = false;
   #deaths: number[] = [];
   #cover: ReturnType<typeof setTimeout> | undefined;
-  readonly #now: () => number;
-
-  constructor(now: () => number = Date.now) {
-    this.#now = now;
-    this.state = createStore<WebViewState>({ instance: 0, covered: true, failure: null });
-  }
 
   /** Starts the time the first web view has to show something; returns how to stop. */
   start(): () => void {
@@ -67,7 +61,7 @@ export class WebViewLifecycle {
   /** The web view's process has gone, and its page with it. */
   gone(): void {
     if (this.state.get().instance === null) return;
-    const now = this.#now();
+    const now = Date.now();
     this.#deaths = [...this.#deaths.filter((at) => now - at < DEATHS_WINDOW_MS), now];
     if (this.#deaths.length >= MAX_DEATHS) this.#stop("Its web process keeps stopping.");
     else if (this.#active) this.#renew();

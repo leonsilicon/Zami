@@ -9,12 +9,10 @@
 //   document that has ended is dropped.
 import type { Bridge } from "#bridge";
 import { originOf } from "#origin";
-import { parsePageMessage, type CapacitorCall, type PageMessage } from "#protocol";
-
-type ShellMessage = Exclude<PageMessage, CapacitorCall>;
+import { parsePageMessage, type ZamiMessage } from "#protocol";
 
 export type PageHandlers = {
-  [Event in ShellMessage["event"]]: (message: Extract<ShellMessage, { event: Event }>) => void;
+  [Event in ZamiMessage["event"]]: (message: Extract<ZamiMessage, { event: Event }>) => void;
 } & {
   /** Another document has taken over: what the last one showed around it is gone. */
   documentChanged(): void;
@@ -43,7 +41,7 @@ export class PageReceiver {
     if (envelope === null || !this.#enter(envelope.document)) return;
     const { document, message } = envelope;
     if (message.type === "capacitor") void this.#bridge.call(document, message);
-    else (this.#handlers[message.event] as (message: ShellMessage) => void)(message);
+    else (this.#handlers[message.event] as (message: ZamiMessage) => void)(message);
   }
 
   /** The web view and its document are gone. */
