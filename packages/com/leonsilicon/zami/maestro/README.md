@@ -48,7 +48,7 @@ exits non-zero if any flow fails.
 a Mac. That build has its JavaScript inside, so there's no Metro. Each flow gets a freshly started
 device without app data. Frostline knows only [part of Maestro's format](https://github.com/crowd-volt/frostline/blob/v0.2.0/docs/features.md#test)
 and checks a whole file first, so the run uses a copy of the flows without their Android-only
-steps. CI does this (`zami-maestro.yml`, platform `ios`), started by
+steps and `retryTapIfNoChange`. CI does this (`zami-maestro.yml`, platform `ios`), started by
 [`vpx _test-on-ci ios`](../dev/README.md#tests-on-github).
 
 The flow-selection logic is covered by `__tests__/` (`vp run test`).

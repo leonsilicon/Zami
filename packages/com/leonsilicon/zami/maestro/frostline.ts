@@ -20,17 +20,21 @@ import { makeRunDir, summarize, writeReport, type FlowResult } from "#report";
 const MINUTES = "20";
 
 /**
- * A flow without its Android-only steps. They never run on an iPhone, but Frostline checks a
- * whole file before it starts and refuses selectors it doesn't know, such as `checked`.
+ * A flow as Frostline can read it. It checks a whole file before it starts and refuses what it
+ * doesn't know, so this leaves out:
+ * - the Android-only steps, which never run on an iPhone but use selectors such as `checked`;
+ * - `retryTapIfNoChange: false`. Frostline then may tap a second time, but only if neither the
+ *   elements nor (once the screen is at rest) the picture changed after the first tap.
  */
-export function withoutAndroidSteps(flow: string): string {
+export function flowForFrostline(flow: string): string {
   return flow
     .split(/^(?=- )/m)
     .filter(
       (step) =>
         !/^- runFlow:\n(?: {4,}.*\n)*? {4}when:\n(?: {6}.*\n)*? {6}platform: Android$/m.test(step),
     )
-    .join("");
+    .join("")
+    .replaceAll(/^ +retryTapIfNoChange: false\n|, retryTapIfNoChange: false/gm, "");
 }
 
 /** Runs a command, copying what it prints to `log`; resolves to its exit code. */
@@ -61,7 +65,7 @@ export async function runOnFrostline(app: string, names: string[], cwd: string):
   cpSync(suiteDir, suite, { recursive: true });
   for (const file of globSync("**/*.yaml", { cwd: suite })) {
     const path = join(suite, file);
-    writeFileSync(path, withoutAndroidSteps(readFileSync(path, "utf8")));
+    writeFileSync(path, flowForFrostline(readFileSync(path, "utf8")));
   }
 
   const name = basename(app, ".app");
