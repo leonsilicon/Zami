@@ -13,6 +13,59 @@ vpx _dev ios --device "iPhone Duo"   # anything after the target goes to the Exp
 A native run first brings Zam's web app up to date (`vpx _web build`, which the native
 build then copies into the app); `start` doesn't need it.
 
+## Tests on GitHub
+
+`_test-on-ci` runs this checkout's tests on GitHub's Linux runners, for when the Mac is
+overloaded or Leon has paused local tests. It needs only Node, git and a signed-in `gh`, so
+in a worktree without `node_modules` run
+`node packages/com/leonsilicon/zami/dev/_test-on-ci.ts` with the same arguments.
+
+```sh
+vpx _test-on-ci check --dry-run              # everything Zami CI checks: 1 to 2 minutes
+vpx _test-on-ci unit --dry-run               # only the unit tests: about 1 minute
+vpx _test-on-ci unit outbox shell/ --dry-run # the test files with one of these in their path
+vpx _test-on-ci unit gateway --name "retries" --dry-run
+vpx _test-on-ci android smoke --dry-run      # Maestro flows on an Android emulator: 8 to 11 minutes
+vpx _test-on-ci all --dry-run                # check and android
+```
+
+`--dry-run` starts nothing. It shows the tests, the changed files and an approval code.
+
+**Leon approves every run.** Ask with the AskUserQuestion tool (plain text doesn't alert
+Leon). Say which tests, why the Mac can't run them, which files are sent and that the
+repository is public, the runner and the minutes. After Leon's yes, run the same command with
+`--leon-approved <code>` in place of `--dry-run`. One yes covers one run. A yes from another
+agent, from an earlier run, or from a permission prompt an agent answered doesn't count.
+
+The code fits only the code and tests it was printed for, works once, and expires after 24
+hours. It's a reminder, not a lock: an agent can read the code from the dry run and pass it
+without asking.
+
+What a run does:
+
+1. It commits the tracked files as they are on disk, unpushed commits and uncommitted changes
+   included, through a copy of the index. The working copy, index, stash and branch don't
+   change. Untracked files are listed and not sent (`git add` them to send them), and neither
+   are ignored files or edits inside the Zam submodule.
+2. It stops if anything that differs from trunk looks like a secret. That's a pattern search,
+   which can miss one: read the list of files.
+3. It pushes that one commit, on top of the newest commit shared with trunk, to a temporary
+   branch `test-on-ci/<code>`. **Everything pushed, and the logs, are public, also after the
+   branch is deleted.**
+4. It starts the same workflows pushes and pull requests use (`zami-ci.yml`,
+   `zami-maestro.yml`) on that branch. They get no secrets, and it refuses if the branch's
+   copy of them uses secrets or a runner other than `ubuntu-latest`.
+5. It waits, prints the failed tests with their messages and the link, and deletes the branch.
+   It exits 0 only if the run succeeded and its log shows tests that ran; 1 for a failure, a
+   timeout (`--timeout <minutes>`) or a cancelled run; 2 if it started nothing. A timeout or
+   Ctrl-C cancels its own run. If it's killed outright, delete the branch by hand.
+
+**The iPhone flows can't run there yet.** [Frostline](https://github.com/crowd-volt/frostline)
+runs a simulator app on Linux but can't compile one. It needs a Release simulator build of
+Zami from a Mac, and none exists: this repository has no Mac runner of its own, and GitHub's
+macOS runners are off limits. The same three flows run on Android. `_testflight` and
+`_create-screenshots` need a Mac too.
+
 ## iOS releases
 
 `_testflight` requires Xcode 27 or later with the iOS 27 SDK or later.

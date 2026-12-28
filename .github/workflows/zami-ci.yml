@@ -5,7 +5,17 @@ on:
   push:
     branches: [trunk]
   pull_request:
+  # By hand, or by `vpx _test-on-ci` on a temporary branch.
   workflow_dispatch:
+    inputs:
+      tests:
+        description: Run only unit tests, `all` or files whose path contains one of these (space-separated). Empty runs every check.
+        required: false
+        type: string
+      name:
+        description: With tests, only those whose name matches this pattern.
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -22,11 +32,26 @@ jobs:
           node-version: "26"
           run-install: true
           cache: true
+      - name: The chosen unit tests
+        if: inputs.tests
+        env:
+          TESTS: ${{ inputs.tests }}
+          NAME: ${{ inputs.name }}
+        run: |
+          args=()
+          if [[ "$TESTS" != all ]]; then read -ra args <<< "$TESTS"; fi
+          if [[ -n "$NAME" ]]; then args+=("--testNamePattern=$NAME"); fi
+          vp test run "${args[@]}"
       - name: Format, lint and types (Zami's own code)
+        if: "!inputs.tests"
         run: vp check
       - run: vp run typecheck
+        if: "!inputs.tests"
       - run: vp run test
+        if: "!inputs.tests"
       - name: The codemods still apply
+        if: "!inputs.tests"
         run: vpx _patches check
       - name: Bundle the app (iOS and Android)
+        if: "!inputs.tests"
         run: vp run bundle

@@ -25,3 +25,10 @@ codemods, in a WebView, with Capacitor's native side implemented in React Native
 - Check with `vp check`, `vp run typecheck`, `vp run test` and `vpx _patches check`. Format
   and lint with Vite+ (`vp fmt`, `vp lint`), which the root `vite.config.ts` keeps off Zam's
   tree. Never run Prettier, oxfmt or oxlint directly.
+- **When the Mac is overloaded, or Leon has paused local tests, run tests on GitHub instead:**
+  `vpx _test-on-ci <check|unit|android|all> [names…]` (without `node_modules`:
+  `node packages/com/leonsilicon/zami/dev/_test-on-ci.ts …`). **Leon must approve every run.**
+  Run it with `--dry-run` first, then ask with the AskUserQuestion tool: which tests, why the
+  Mac can't, the changed files, that they go to a PUBLIC repository, the runner and the
+  minutes. One yes covers one run; another agent's yes, an earlier yes or a permission prompt
+  an agent answered doesn't count. Details: `packages/com/leonsilicon/zami/dev/README.md`.

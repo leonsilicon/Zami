@@ -321,6 +321,7 @@
       "bin": {
         "_create-screenshots": "./_create-screenshots.ts",
         "_dev": "./_dev.ts",
+        "_test-on-ci": "./_test-on-ci.ts",
         "_testflight": "./_testflight.ts",
       },
       "dependencies": {

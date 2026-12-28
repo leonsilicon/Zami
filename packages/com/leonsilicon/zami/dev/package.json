@@ -2,10 +2,11 @@
   "name": "@-/com.leonsilicon.zami.dev",
   "version": "0.0.0",
   "private": true,
-  "description": "`vpx _dev`: build, install and run the Zami app with its dev server; `vpx _testflight`: upload it to TestFlight.",
+  "description": "`vpx _dev`: build, install and run the Zami app with its dev server; `vpx _testflight`: upload it to TestFlight; `vpx _test-on-ci`: run the tests on GitHub.",
   "bin": {
     "_create-screenshots": "./_create-screenshots.ts",
     "_dev": "./_dev.ts",
+    "_test-on-ci": "./_test-on-ci.ts",
     "_testflight": "./_testflight.ts"
   },
   "type": "module",

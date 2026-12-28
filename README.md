@@ -133,6 +133,9 @@ vp run bundle         # bundles the app's JS for both platforms with Metro
 vpx _maestro          # the Maestro flows (apps/zami/.maestro) on an iOS simulator
 ```
 
+When the Mac is overloaded, [`vpx _test-on-ci`](packages/com/leonsilicon/zami/dev/README.md#tests-on-github)
+runs them on GitHub's Linux runners, except the iPhone flows. Leon approves every run.
+
 ## Syncing upstream
 
 [Forkkeeper](https://github.com/bocklabs/forkkeeper) syncs `master` on
