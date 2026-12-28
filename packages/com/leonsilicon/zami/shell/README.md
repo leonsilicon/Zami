@@ -166,6 +166,7 @@ doesn't open it again.
 | App               | sign-in callbacks (`appUrlOpen`, `getLaunchUrl`), the back button, `exitApp`       | Linking, AppState, BackHandler                                                    |
 | Browser           | sign-in pages, which redirect to `com.leonsilicon.zami:`                           | an authentication session (expo-web-browser), whose redirect becomes `appUrlOpen` |
 | Preferences       | its native session mirror and flags                                                | expo-sqlite's key-value store, under Capacitor's key names                        |
+| MediaSaver        | saving attachments, images, videos and exported encryption keys                    | Photos, or a sheet to choose a place in (iOS); Downloads (Android)                |
 | PushNotifications | permission, the token its pusher registers, taps, clearing delivered notifications | expo-notifications; the token is an Expo push token for `apps/push-gateway`       |
 
 Registering for pushes needs Apple's or Google's servers and Expo's. A registration that
@@ -178,7 +179,7 @@ On Android only, a UnifiedPush plugin answers Zam's question of whether push can
 Firebase (yes: PushNotifications' Expo token), which Zam asks before it turns push on.
 
 `Capacitor.getPlatform()` answers `ios` or `android`. Zam's other Android-only plugins
-(CallService, FileTransfer, MediaSaver, PushDecrypt, …) aren't implemented, so on Android
+(CallService, FileTransfer, PushDecrypt, …) aren't implemented, so on Android
 Zam's calls to them reject as unimplemented, and it falls back where it has a fallback.
 
 In a debug build, `globalThis.__zamiShell.evaluate(code)` (from React Native's debugger)

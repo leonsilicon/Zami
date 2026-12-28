@@ -12,6 +12,7 @@ import { createShellDebug, receiveDebug } from "#debug";
 import { launchFrameScript } from "#launch-frame";
 import { hideLaunchSnapshot, saveLaunchSnapshot } from "#launch-snapshot";
 import { readLaunchPage, readTheme, saveLaunchPage, saveTheme, serveScripts } from "#launch-store";
+import { createMediaSaverPlugin } from "#media-saver-plugin";
 import { ZamiShellNative } from "#native";
 import { originOf } from "#origin";
 import { PageReceiver } from "#page-receiver";
@@ -101,6 +102,7 @@ export function createShell() {
       app.plugin,
       createBrowserPlugin({ onRedirect: (url) => app.openUrl(url) }),
       createPreferencesPlugin(),
+      createMediaSaverPlugin(),
       createPushNotificationsPlugin({
         roomInView: () => (AppState.currentState === "active" ? roomInView : null),
       }),

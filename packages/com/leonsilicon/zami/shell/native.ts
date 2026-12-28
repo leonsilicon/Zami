@@ -39,6 +39,11 @@ interface ZamiShellModule {
   /** The launch page that's kept, for a page the native side doesn't serve. */
   launchPage(): string | null;
   /**
+   * Saves a file (its bytes in base64): to the photo library or where the user chooses on
+   * iOS, to Downloads on Android. Rejects if it wasn't saved, by the user's choice too.
+   */
+  saveMedia(base64: string, name: string, mimeType: string): Promise<void>;
+  /**
    * Keeps a picture of the window for the next launch's first frame, if it shows `view`
    * whole; resolves true if it took one. Without a new picture, the one that's kept stands
    * in for the same view, and otherwise keeps only its chrome (or goes, if the app looks

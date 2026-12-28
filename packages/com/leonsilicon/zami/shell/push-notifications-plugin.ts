@@ -60,6 +60,8 @@ export function createPushNotificationsPlugin(options: {
   /** Zam wants a token (it registered, and hasn't unregistered since). */
   let wanted = false;
   let failures = 0;
+  /** The device's token, as last reported. */
+  let device: string | null = null;
   let retry: ReturnType<typeof setTimeout> | undefined;
   /** One token is asked for at a time. */
   let work: Promise<void> = Promise.resolve();
@@ -83,15 +85,16 @@ export function createPushNotificationsPlugin(options: {
   async function sendToken(devicePushToken: Notifications.DevicePushToken): Promise<void> {
     const projectId = easProjectId();
     if (projectId === undefined) throw new Error("The app config has no EAS project id");
-    const device = String(devicePushToken.data);
-    if (sent?.device !== device) {
+    const reported = String(devicePushToken.data);
+    device = reported;
+    if (sent?.device !== reported) {
       const token = await Notifications.getExpoPushTokenAsync({
         projectId,
         devicePushToken,
         // A simulator's APNs token is a sandbox one.
         ...(Platform.OS === "ios" && !Device.isDevice ? { development: true } : {}),
       });
-      sent = { device, expo: token.data };
+      sent = { device: reported, expo: token.data };
     }
     // (Zam may have unregistered while this was on its way.)
     if (wanted) events?.emit("registration", { value: sent.expo }, { retain: true });
@@ -99,9 +102,12 @@ export function createPushNotificationsPlugin(options: {
 
   /** Gets a token and hands it to Zam; keeps trying for as long as Zam wants one. */
   function register(devicePushToken?: Notifications.DevicePushToken): void {
-    clearTimeout(retry);
     work = work.then(async () => {
       if (!wanted) return;
+      // The token that getDevicePushTokenAsync answers with is reported to the listener as
+      // well: that isn't a new one, and its retry (if it failed) is already waiting.
+      if (devicePushToken !== undefined && String(devicePushToken.data) === device) return;
+      clearTimeout(retry);
       try {
         await sendToken(devicePushToken ?? (await Notifications.getDevicePushTokenAsync()));
         failures = 0;
@@ -145,13 +151,14 @@ export function createPushNotificationsPlugin(options: {
         failures = 0;
         // The system can replace the device's token at any time.
         tokenListener ??= Notifications.addPushTokenListener((devicePushToken) => {
-          if (String(devicePushToken.data) !== sent?.device) register(devicePushToken);
+          register(devicePushToken);
         });
         register();
       },
       unregister: async () => {
         wanted = false;
         sent = null;
+        device = null;
         stopRegistering();
         await Notifications.unregisterForNotificationsAsync();
       },

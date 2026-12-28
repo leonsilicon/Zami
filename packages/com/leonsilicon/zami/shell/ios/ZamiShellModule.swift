@@ -29,6 +29,20 @@ public class ZamiShellModule: Module {
       ZamiLaunchPage.shared.read().flatMap { String(data: $0, encoding: .utf8) }
     }
 
+    // A file the web app saves: see ZamiMediaSaver.
+    AsyncFunction("saveMedia") { (base64: String, name: String, mimeType: String, promise: Promise) in
+      ZamiMediaSaver.save(
+        base64: base64, name: name, mimeType: mimeType,
+        presenter: { [weak self] in self?.appContext?.utilities?.currentViewController() },
+        completion: { error in
+          if let error {
+            promise.reject("ERR_SAVE_MEDIA", error.localizedDescription)
+          } else {
+            promise.resolve()
+          }
+        })
+    }
+
     // The picture a launch shows until the web view has painted: see ZamiLaunchSnapshot.
     AsyncFunction("saveLaunchSnapshot") { (view: ZamiLaunchView) -> Bool in
       ZamiLaunchSnapshot.shared.save(view)

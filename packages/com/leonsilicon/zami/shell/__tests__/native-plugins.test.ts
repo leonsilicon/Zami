@@ -13,12 +13,23 @@ const push = {
   failures: 0,
   deviceTokens: 0,
   expoTokens: 0,
+  expoFailures: 0,
   handler: undefined as
     | undefined
     | { handleNotification(notification: unknown): Promise<Record<string, boolean>> },
   tokenListener: undefined as undefined | ((token: { data: string }) => void),
 };
 
+const saved: string[][] = [];
+
+vi.mock("#native", () => ({
+  ZamiShellNative: {
+    saveMedia: async (...file: string[]) => {
+      if (file[1] === "cancelled.txt") throw new Error("The file wasn't saved");
+      saved.push(file);
+    },
+  },
+}));
 vi.mock("react-native", () => ({
   AppState: { currentState: "active", addEventListener: () => ({ remove() {} }) },
   BackHandler: { addEventListener: () => ({ remove() {} }) },
@@ -45,10 +56,16 @@ vi.mock("expo-notifications", () => ({
       push.failures--;
       throw new Error("offline");
     }
+    // The real one reports the token it answers with to the listener too.
+    setTimeout(() => push.tokenListener?.({ data: "device-1" }), 0);
     return { type: "ios", data: "device-1" };
   },
   getExpoPushTokenAsync: async ({ devicePushToken }: { devicePushToken: { data: string } }) => {
     push.expoTokens++;
+    if (push.expoFailures > 0) {
+      push.expoFailures--;
+      throw new Error("offline");
+    }
     return { data: `ExponentPushToken[${devicePushToken.data}]` };
   },
   addPushTokenListener: (listener: typeof push.tokenListener) => {
@@ -60,6 +77,7 @@ vi.mock("expo-notifications", () => ({
 
 const { createAppPlugin } = await import("#app-plugin");
 const { createBrowserPlugin } = await import("#browser-plugin");
+const { createMediaSaverPlugin } = await import("#media-saver-plugin");
 const { createPushNotificationsPlugin } = await import("#push-notifications-plugin");
 
 const context = { document: "page" };
@@ -78,7 +96,14 @@ function eventsOf(plugin: ShellPlugin): { name: string; data: unknown }[] {
 beforeEach(() => {
   vi.useFakeTimers();
   sessions.length = 0;
-  Object.assign(push, { failures: 0, deviceTokens: 0, expoTokens: 0, tokenListener: undefined });
+  Object.assign(push, {
+    failures: 0,
+    deviceTokens: 0,
+    expoTokens: 0,
+    expoFailures: 0,
+    tokenListener: undefined,
+  });
+  saved.length = 0;
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -131,6 +156,36 @@ test("a push registration that fails is tried again until there's a token", asyn
   assert.deepEqual([push.deviceTokens, push.expoTokens], [3, 1]);
   await vi.advanceTimersByTimeAsync(3_600_000);
   assert.deepEqual([push.deviceTokens, push.expoTokens], [3, 1]);
+});
+
+test("a token that Expo can't exchange is tried again after each wait in turn", async () => {
+  const { plugin } = pushPlugin();
+  push.expoFailures = 3;
+  void plugin.methods.register!({}, context);
+  // (Each wait is counted from the try before it.)
+  for (const [wait, tries] of [
+    [1_000, 1],
+    [15_000, 2],
+    [60_000, 3],
+    [300_000, 4],
+    [3_600_000, 4],
+  ] as const) {
+    await vi.advanceTimersByTimeAsync(wait);
+    assert.equal(push.expoTokens, tries);
+  }
+});
+
+test("a file the page saves keeps its bytes, and a name that stays in its directory", async () => {
+  const { save } = createMediaSaverPlugin().methods;
+  await save!({ data: "aGk=", filename: " ../a:b.txt ", mimeType: "Text/Plain; x=1" }, context);
+  await save!({ data: "aGk=", filename: ".." }, context);
+  assert.deepEqual(saved, [
+    ["aGk=", ".._a_b.txt", "text/plain"],
+    ["aGk=", "file", "application/octet-stream"],
+  ]);
+  await assert.rejects(async () => save!({ filename: "a.txt" }, context), /data/);
+  // Zam says so, instead of that it was saved.
+  await assert.rejects(async () => save!({ data: "", filename: "cancelled.txt" }, context));
 });
 
 test("unregistering stops the tries, and a token on its way isn't handed over", async () => {

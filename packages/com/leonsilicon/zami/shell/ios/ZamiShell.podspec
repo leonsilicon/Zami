@@ -9,6 +9,6 @@ Pod::Spec.new do |s|
   s.source         = { git: '' }
   s.static_framework = true
   s.dependency 'ExpoModulesCore'
-  s.frameworks     = 'WebKit', 'UniformTypeIdentifiers', 'UIKit'
+  s.frameworks     = 'WebKit', 'UniformTypeIdentifiers', 'UIKit', 'Photos'
   s.source_files = '**/*.swift'
 end

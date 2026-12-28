@@ -133,26 +133,43 @@ interface PersistedItem {
     content: Record<string, unknown>;
 }
 
-function persist(): void {
+/** The account whose messages the outbox holds. */
+let owner: string | null = null;
+
+/**
+ * Makes the outbox the signed-in account's. A session that expires gives way to the next
+ * account without a page load, and what the last one left queued isn't the next one's to
+ * send: it stays saved for its own account.
+ */
+function takeOutbox(): void {
     const userId = auth.userId;
-    if (!userId) return;
+    if (!userId || userId === owner) return;
+    if (owner !== null) {
+        state.s = emptyOutbox;
+        flushing.clear();
+    }
+    owner = userId;
+}
+
+function persist(): void {
+    if (owner === null) return;
     // A failed item is kept as well: it's still the user's unsent message.
     const items: PersistedItem[] = state.s.items.map((item) => ({
         id: item.id,
         roomId: item.roomId,
         content: { ...item.content },
     }));
-    if (items.length === 0) removeScoped(PERSIST_KEY, userId);
-    else writeScoped(PERSIST_KEY, userId, JSON.stringify(items));
+    if (items.length === 0) removeScoped(PERSIST_KEY, owner);
+    else writeScoped(PERSIST_KEY, owner, JSON.stringify(items));
 }
 
 /** Queue again what an earlier page left unsent. */
 function restoreOutbox(): void {
-    const userId = auth.userId;
-    if (!userId) return;
+    takeOutbox();
+    if (owner === null) return;
     let saved: unknown;
     try {
-        saved = JSON.parse(readScoped(PERSIST_KEY, userId) ?? "[]");
+        saved = JSON.parse(readScoped(PERSIST_KEY, owner) ?? "[]");
     } catch {
         return;
     }
@@ -190,6 +207,7 @@ function commit(next: OutboxState): void {
     contains: "function queueMessage(",
     from: "    commit(enqueue(state.s, { id: `o${seq}`, roomId, content, seq }));",
     to: `    // Zami: unique across page loads, as it's also the transaction id.
+    takeOutbox();
     const id = \`zami\${Date.now().toString(36)}\${Math.random().toString(36).slice(2, 10)}\`;
     commit(enqueue(state.s, { id, roomId, content, seq }));`,
     marker: "    commit(enqueue(state.s, { id, roomId, content, seq }));",

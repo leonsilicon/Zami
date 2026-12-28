@@ -83,10 +83,6 @@
   border-radius: 12px;
 }
 
-:root[data-zami-paper] .zami-sidebar-body {
-  flex-direction: column;
-}
-
 :root[data-zami-paper] [data-zam-region="room-list"] {
   background: var(--zami-nav);
 }

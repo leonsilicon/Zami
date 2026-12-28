@@ -3,6 +3,7 @@ package com.leonsilicon.zami.shell
 import android.os.Handler
 import android.os.Looper
 import expo.modules.kotlin.Promise
+import expo.modules.kotlin.exception.Exceptions
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 
@@ -41,6 +42,12 @@ class ZamiShellModule : Module() {
       appContext.reactContext?.applicationContext
         ?.let { ZamiLaunchPage.read(it) }
         ?.toString(Charsets.UTF_8)
+    }
+
+    // A file the web app saves: see ZamiMediaSaver.
+    AsyncFunction("saveMedia") { base64: String, name: String, mimeType: String ->
+      val context = appContext.reactContext?.applicationContext ?: throw Exceptions.ReactContextLost()
+      ZamiMediaSaver.save(context, base64, name, mimeType)
     }
 
     // The picture a launch shows until the web view has painted: see ZamiLaunchSnapshot.
