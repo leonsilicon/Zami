@@ -1,6 +1,6 @@
 // Expo's push service (https://docs.expo.dev/push-notifications/sending-notifications/):
 // one message per Matrix device, and what Expo's answer means for the homeserver.
-import type { MatrixDevice, MatrixNotification } from "#matrix";
+import { isRecord, type MatrixDevice, type MatrixNotification } from "#matrix";
 
 const EXPO_PUSH_URL = "https://exp.host/--/api/v2/push/send";
 
@@ -13,49 +13,24 @@ export interface ExpoMessage {
   to: string;
   /** Delivered to the app as the notification's `request.content.data`. */
   data: Record<string, unknown>;
-  title?: string;
-  subtitle?: string;
   body?: string;
   sound?: string | null;
   badge?: number;
   priority?: "default" | "normal" | "high";
-  ttl?: number;
-  expiration?: number;
-  channelId?: string;
-  categoryId?: string;
-  icon?: string;
   mutableContent?: boolean;
-  contentAvailable?: boolean;
-  _contentAvailable?: boolean;
-  interruptionLevel?: "active" | "critical" | "passive" | "time-sensitive";
   tag?: string;
   threadId?: string;
-  collapseId?: string;
 }
 
 /** The Expo message fields an app may set through its pusher's `default_payload.expo`. */
-const APP_FIELDS: Record<string, "string" | "number" | "boolean" | "sound"> = {
-  title: "string",
-  subtitle: "string",
+const APP_FIELDS: Record<string, "string" | "boolean" | "sound"> = {
   body: "string",
   sound: "sound",
-  priority: "string",
-  ttl: "number",
-  expiration: "number",
-  channelId: "string",
-  categoryId: "string",
-  icon: "string",
   mutableContent: "boolean",
-  contentAvailable: "boolean",
-  _contentAvailable: "boolean",
-  interruptionLevel: "string",
-  tag: "string",
-  threadId: "string",
-  collapseId: "string",
 };
 
 function appFields(value: unknown): Partial<ExpoMessage> {
-  if (typeof value !== "object" || value === null) return {};
+  if (!isRecord(value)) return {};
   const fields: Record<string, unknown> = {};
   for (const [key, field] of Object.entries(value)) {
     const type = APP_FIELDS[key];
@@ -79,8 +54,8 @@ export function isExpoPushToken(token: string): boolean {
 /**
  * The Expo message for one device, or null when there's nothing to send.
  *
- * A push for an event is an alert: the app's fields from `default_payload.expo` (its title
- * and body), the room as Android's tag (a room's newer message replaces its older one) and
+ * A push for an event is an alert: the app's fields from `default_payload.expo` (its body
+ * and sound), the room as Android's tag (a room's newer message replaces its older one) and
  * iOS's thread, and the unread count as iOS's badge. A push without an event only updates
  * the badge. Either way `data` is the rest of `default_payload` plus the push's ids and
  * counts: never the message, which an `event_id_only` pusher doesn't send anyway.
@@ -134,30 +109,21 @@ export interface ExpoSendOptions {
 }
 
 function ticketOutcome(body: unknown): ExpoOutcome {
-  const tickets =
-    typeof body === "object" && body !== null && "data" in body ? body.data : undefined;
+  const tickets = isRecord(body) ? body.data : undefined;
   const ticket: unknown = Array.isArray(tickets) ? tickets[0] : undefined;
-  if (typeof ticket !== "object" || ticket === null || !("status" in ticket)) {
+  if (!isRecord(ticket) || !("status" in ticket)) {
     return { kind: "dropped", error: "NoTicket" };
   }
   if (ticket.status === "ok") return { kind: "sent" };
-  const details = "details" in ticket ? ticket.details : undefined;
-  const error =
-    typeof details === "object" && details !== null && "error" in details
-      ? String(details.error)
-      : "Unknown";
+  const { details } = ticket;
+  const error = isRecord(details) && "error" in details ? String(details.error) : "Unknown";
   return error === "DeviceNotRegistered" ? { kind: "rejected" } : { kind: "dropped", error };
 }
 
 /** A failed request's error codes, and whether Expo says trying again may work. */
 function requestErrors(body: unknown): { codes: string; transient: boolean } {
-  const errors: unknown[] =
-    typeof body === "object" && body !== null && "errors" in body && Array.isArray(body.errors)
-      ? body.errors
-      : [];
-  const records = errors.filter(
-    (error): error is Record<string, unknown> => typeof error === "object" && error !== null,
-  );
+  const errors: unknown[] = isRecord(body) && Array.isArray(body.errors) ? body.errors : [];
+  const records = errors.filter(isRecord);
   return {
     codes: records
       .map((error) => (typeof error.code === "string" ? error.code : ""))

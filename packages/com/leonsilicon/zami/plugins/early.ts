@@ -4,6 +4,7 @@
 // from the next launch on it's loaded in Zam's `init` hook, which SvelteKit awaits before it
 // starts the app (the `zam.zami-plugins` codemod). Both boot paths share the same startup
 // runner. `zam.zami.app.loadEarly(false)` opts a plugin out.
+import { readJson } from "#home";
 import { importModule } from "#registry";
 
 const PREFERENCES_KEY = "zami_plugins_early";
@@ -14,12 +15,7 @@ const EARLY_TIMEOUT_MS = 4000;
 type Preferences = Record<string, boolean>;
 
 function readPreferences(): Preferences {
-  try {
-    const parsed: unknown = JSON.parse(localStorage.getItem(PREFERENCES_KEY) ?? "{}");
-    return typeof parsed === "object" && parsed !== null ? (parsed as Preferences) : {};
-  } catch {
-    return {};
-  }
+  return readJson(localStorage, PREFERENCES_KEY) as Preferences;
 }
 
 function writePreferences(preferences: Preferences): void {
@@ -84,7 +80,6 @@ async function loadEarlyPlugins(): Promise<void> {
   const store = await importModule("$lib/stores/plugins.svelte");
   const setInstalledPlugin = store.setInstalledPlugin as (record: Record<string, unknown>) => void;
   const state = (boot.readState as () => { plugins: Record<string, PersistedPlugin> })();
-  const loadables = boot.loadables as Map<string, Loadable>;
   for (const id of ids) {
     const entry = state.plugins[id];
     if (!entry?.enabled || !entry.manifest || loader.isLoaded(id)) continue;
@@ -107,7 +102,6 @@ async function loadEarlyPlugins(): Promise<void> {
         entry.repoRef,
       );
     } else continue;
-    loadables.set(id, loadable);
     loadedEarly.add(id);
     if (!(await loadPluginAtStartup(loadable, loader.enable))) loadedEarly.delete(id);
   }

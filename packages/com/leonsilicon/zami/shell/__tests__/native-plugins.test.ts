@@ -30,7 +30,6 @@ vi.mock("#native", () => ({
   },
 }));
 vi.mock("react-native", () => ({
-  AppState: { currentState: "active", addEventListener: () => ({ remove() {} }) },
   BackHandler: { addEventListener: () => ({ remove() {} }) },
   Linking: {
     getInitialURL: async () => "zami://launch",
@@ -38,7 +37,6 @@ vi.mock("react-native", () => ({
   },
   Platform: { OS: "ios" },
 }));
-vi.mock("expo-application", () => ({}));
 vi.mock("expo-constants", () => ({ default: { easConfig: { projectId: "project" } } }));
 vi.mock("expo-device", () => ({ isDevice: true }));
 vi.mock("expo-web-browser", () => ({
@@ -71,7 +69,6 @@ vi.mock("expo-notifications", () => ({
     push.tokenListener = listener;
     return { remove: () => (push.tokenListener = undefined) };
   },
-  unregisterForNotificationsAsync: async () => {},
 }));
 
 const { createAppPlugin } = await import("#app-plugin");
@@ -167,17 +164,6 @@ test("a file the page saves keeps its bytes, and a name that stays in its direct
   await assert.rejects(async () => save!({ filename: "a.txt" }, context), /data/);
   // Zam says so, instead of that it was saved.
   await assert.rejects(async () => save!({ data: "", filename: "cancelled.txt" }, context));
-});
-
-test("unregistering stops the tries, and a token on its way isn't handed over", async () => {
-  const { plugin } = pushPlugin();
-  push.failures = 1;
-  void plugin.methods.register!({}, context);
-  await vi.advanceTimersByTimeAsync(0);
-  await plugin.methods.unregister!({}, context);
-  await vi.advanceTimersByTimeAsync(3_600_000);
-  assert.equal(push.deviceTokens, 1);
-  assert.equal(push.tokenListener, undefined);
 });
 
 test("one device token is exchanged once, however often Zam registers", async () => {

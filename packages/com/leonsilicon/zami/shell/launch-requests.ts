@@ -43,12 +43,8 @@ const SOURCE = String.raw`(function () {
 
   // The account this launch restores (none while signing in or adding an account).
   function restoredAccount() {
-    try {
-      var parameters = new URLSearchParams(location.search);
-      if (parameters.has("add") || parameters.has("state")) return null;
-    } catch (error) {
-      return null;
-    }
+    var parameters = new URLSearchParams(location.search);
+    if (parameters.has("add") || parameters.has("state")) return null;
     var registry = read("matrix_accounts");
     var accounts = registry && Array.isArray(registry.accounts) ? registry.accounts : [];
     for (var i = 0; i < accounts.length; i++) {

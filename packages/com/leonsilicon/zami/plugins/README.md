@@ -207,7 +207,7 @@ Zam's CSP allows; it allows no inline scripts or `eval`, in the page or in a con
 - `turns.ts` is how a launch's work gives way to what the page is asked to do: `turn()` (a
   turn of the event loop, in which queued input and a frame run), `frame()`, `giveWay()`
   (a turn, and then for as long as the page is being touched, typed in or scrolled, up to
-  the work's patience) and `pace()` (slices of a long job, optionally one in each frame).
+  the work's patience) and `rest()` (between slices of a long job: a frame, then `giveWay()`).
   A scroll counts as use only when it follows the person's own input: the app scrolls its
   own panes as it loads. Zam's patched code imports them from the runtime
   (`zam.defer-replay-crypto`, `zam.connect-at-launch`, `zam.warm-room-startup`).

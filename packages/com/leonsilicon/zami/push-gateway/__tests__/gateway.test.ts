@@ -113,7 +113,7 @@ describe("the push gateway", () => {
   test("sends no message content, and lets the app set only Expo's own fields", async () => {
     const { fetch, sent } = expo();
     const payload = {
-      expo: { to: OTHER_TOKEN, data: { x: 1 }, badge: 99, title: 7, unknown: "y", sound: null },
+      expo: { to: OTHER_TOKEN, data: { x: 1 }, badge: 99, body: 7, unknown: "y", sound: null },
     };
     await gateway({ fetch })(
       notifyRequest(
@@ -128,7 +128,7 @@ describe("the push gateway", () => {
     const [message] = sent[0]?.messages ?? [];
     expect(message?.to).toBe(TOKEN);
     expect(message?.badge).toBe(3);
-    expect(message?.title).toBeUndefined();
+    expect(message?.body).toBeUndefined();
     expect(message?.sound).toBeNull();
     expect(message).not.toHaveProperty("unknown");
     expect(JSON.stringify(message)).not.toMatch(/plans|bob/);

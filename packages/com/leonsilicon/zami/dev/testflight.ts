@@ -335,18 +335,7 @@ export function run(command: string, args: string[], cwd?: string, env = process
 }
 
 /** The app's variants (apps/zami/app.config.ts): the app "Zami", and "(S) Zami". */
-export const VARIANTS = ["production", "staging"] as const;
-export type Variant = (typeof VARIANTS)[number];
-
-export function variantFromArgs(args: string[], fallback: Variant = "staging"): Variant {
-  const index = args.indexOf("--variant");
-  if (index === -1) return fallback;
-  const value = args[index + 1];
-  if (!VARIANTS.includes(value as Variant)) {
-    throw new Error(`--variant must be one of ${VARIANTS.join(", ")}, not ${value}`);
-  }
-  return value as Variant;
-}
+export type Variant = "production" | "staging";
 
 /**
  * Builds an iOS release for the chosen destination, signed by hand

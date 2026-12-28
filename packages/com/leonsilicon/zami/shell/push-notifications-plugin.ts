@@ -51,8 +51,6 @@ export function createPushNotificationsPlugin(options: {
   let tokenListener: Notifications.EventSubscription | null = null;
   /** The device's token, and the Expo one it was last given. */
   let sent: { device: string; expo: string } | null = null;
-  /** Zam wants a token (it registered, and hasn't unregistered since). */
-  let wanted = false;
   let failures = 0;
   /** The device's token, as last reported. */
   let device: string | null = null;
@@ -90,14 +88,12 @@ export function createPushNotificationsPlugin(options: {
       });
       sent = { device: reported, expo: token.data };
     }
-    // (Zam may have unregistered while this was on its way.)
-    if (wanted) events?.emit("registration", { value: sent.expo }, { retain: true });
+    events?.emit("registration", { value: sent.expo }, { retain: true });
   }
 
-  /** Gets a token and hands it to Zam; keeps trying for as long as Zam wants one. */
+  /** Gets a token and hands it to Zam; keeps trying until there is one. */
   function register(devicePushToken?: Notifications.DevicePushToken): void {
     work = work.then(async () => {
-      if (!wanted) return;
       // The token that getDevicePushTokenAsync answers with is reported to the listener as
       // well: that isn't a new one, and its retry (if it failed) is already waiting.
       if (devicePushToken !== undefined && String(devicePushToken.data) === device) return;
@@ -118,7 +114,7 @@ export function createPushNotificationsPlugin(options: {
         const wait = RETRY_MS[Math.min(failures, RETRY_MS.length - 1)];
         failures++;
         clearTimeout(retry);
-        if (wanted) retry = setTimeout(() => register(), wait);
+        retry = setTimeout(() => register(), wait);
       }
     });
   }
@@ -141,20 +137,12 @@ export function createPushNotificationsPlugin(options: {
         ),
       // Resolves at once, as Capacitor's does: the token comes as `registration`.
       register: () => {
-        wanted = true;
         failures = 0;
         // The system can replace the device's token at any time.
         tokenListener ??= Notifications.addPushTokenListener((devicePushToken) => {
           register(devicePushToken);
         });
         register();
-      },
-      unregister: async () => {
-        wanted = false;
-        sent = null;
-        device = null;
-        stopRegistering();
-        await Notifications.unregisterForNotificationsAsync();
       },
       getDeliveredNotifications: async () => ({
         notifications: (await Notifications.getPresentedNotificationsAsync()).map(describe),
@@ -174,34 +162,6 @@ export function createPushNotificationsPlugin(options: {
       removeAllDeliveredNotifications: async () => {
         await Notifications.dismissAllNotificationsAsync();
       },
-      // Android's notification channels.
-      createChannel: async (channel) => {
-        if (Platform.OS !== "android") return;
-        if (typeof channel.id !== "string") throw new PluginError("Must provide a channel id");
-        await Notifications.setNotificationChannelAsync(channel.id, {
-          name: typeof channel.name === "string" ? channel.name : channel.id,
-          importance:
-            typeof channel.importance === "number"
-              ? (channel.importance as Notifications.AndroidImportance)
-              : Notifications.AndroidImportance.HIGH,
-          ...(typeof channel.description === "string" ? { description: channel.description } : {}),
-        });
-      },
-      deleteChannel: async ({ id }) => {
-        if (Platform.OS === "android" && typeof id === "string") {
-          await Notifications.deleteNotificationChannelAsync(id);
-        }
-      },
-      listChannels: async () => ({
-        channels:
-          Platform.OS === "android"
-            ? (await Notifications.getNotificationChannelsAsync()).map((channel) => ({
-                id: channel.id,
-                name: channel.name ?? channel.id,
-                importance: channel.importance,
-              }))
-            : [],
-      }),
     },
     start(pluginEvents) {
       events = pluginEvents;

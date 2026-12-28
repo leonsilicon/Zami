@@ -9,17 +9,10 @@ import {
   inUse,
   noteInput,
   noteScroll,
-  pace,
+  rest,
   SCROLL_FOLLOWS_MS,
-  SLICE_MS,
   turn,
 } from "#turns";
-
-/** Holds the thread, as a slice of work does. */
-function spin(ms: number): void {
-  const until = performance.now() + ms;
-  while (performance.now() < until);
-}
 
 test("a turn lets what was queued before it run first", async () => {
   const order: string[] = [];
@@ -74,22 +67,12 @@ test("work that has waited out its patience goes on while the page is still in u
   }
 });
 
-test("a pace's slice is spent once the work has held the thread for it, until it rests", async () => {
-  noteInput(-Infinity);
-  const pacing = pace(1000);
-  assert.equal(pacing.spent(), false);
-  spin(SLICE_MS + 1);
-  assert.equal(pacing.spent(), true);
-  await pacing.rest();
-  assert.equal(pacing.spent(), false);
-});
-
-test("a job paced by the frame rests until a frame has been drawn, or the page draws none", async () => {
+test("a job rests until a frame has been drawn, or the page draws none", async () => {
   noteInput(-Infinity);
   // (No page here, so no frames: the wait for one ends at once.)
   const started = performance.now();
   await frame();
-  await pace(1000, { eachFrame: true }).rest();
+  await rest(1000);
   assert.ok(performance.now() - started < IN_USE_MS);
 });
 

@@ -72,10 +72,6 @@ export default function codemod(root: SgRoot): string | null {
         "    if (appStoreBuild || builtinIds.includes(id)) continue;",
       ],
       [
-        "    const stopRepoWatch = startLocalRepoWatch();",
-        "    const stopRepoWatch = appStoreBuild ? () => {} : startLocalRepoWatch();",
-      ],
-      [
         "export async function disablePlugin(pluginId: string): Promise<void> {",
         'export async function disablePlugin(pluginId: string): Promise<void> {\n    if (appStoreBuild && pluginId === "com.leonsilicon.zami.paper") return;',
       ],
@@ -120,20 +116,12 @@ export default function codemod(root: SgRoot): string | null {
 
   if (file.endsWith("/AboutSettings.svelte")) {
     return edits([
-      imports("appStoreBuild, zamiVersion"),
+      imports("zamiVersion"),
       [
         'class="text-sm text-zam-textPrimary">Zam</p>',
         'class="text-sm text-zam-textPrimary">Zami</p>',
       ],
       ["{ APP_VERSION })}", "{ APP_VERSION: zamiVersion ?? APP_VERSION })}"],
-      [
-        "{#if !CAN_INSTALL_UPDATE && !isMobileNative()}",
-        "{#if !appStoreBuild && !CAN_INSTALL_UPDATE && !isMobileNative()}",
-      ],
-      [
-        "{:else if !iosApp}\n                <button\n                    onclick={check}",
-        "{:else if !appStoreBuild && !iosApp}\n                <button\n                    onclick={check}",
-      ],
     ]);
   }
 
@@ -157,7 +145,6 @@ export default function codemod(root: SgRoot): string | null {
       imports("appStoreBuild"),
       hideSetting("messagesMediaSettings.linkPreviews"),
       hideSetting("messagesMediaSettings.defaultTab"),
-      ["{#if discordImportAvailable}", "{#if !appStoreBuild && discordImportAvailable}"],
     ]);
   }
 
@@ -191,7 +178,6 @@ export default function codemod(root: SgRoot): string | null {
 
   if (file.endsWith("/LoginView.svelte")) {
     return edits([
-      imports("appStoreBuild"),
       [
         "                {#if !CAN_INSTALL_UPDATE && !isMobileNative()}",
         `                <nav class="mt-4 flex flex-wrap justify-center gap-4 text-sm text-zam-accentText underline">
@@ -199,7 +185,7 @@ export default function codemod(root: SgRoot): string | null {
                     <a href="${policy}/support.html#community" target="_blank" rel="noopener noreferrer">{t("zami.community")}</a>
                 </nav>
 
-                {#if !appStoreBuild && !CAN_INSTALL_UPDATE && !isMobileNative()}`,
+                {#if !CAN_INSTALL_UPDATE && !isMobileNative()}`,
       ],
     ]);
   }

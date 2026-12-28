@@ -80,7 +80,7 @@ type StartupPluginRunner = (plugin: LoadablePlugin, enable: EnablePlugin) => Pro
 export interface PluginLoader {
     enable: EnablePlugin;
     disable(pluginId: string): Promise<void>;
-    bootLoad(plugins: LoadablePlugin[], run?: StartupPluginRunner): Promise<void>;`,
+    bootLoad(plugins: LoadablePlugin[], run: StartupPluginRunner): Promise<void>;`,
       },
       {
         from: "async function enable(p: LoadablePlugin): Promise<boolean>",
@@ -93,12 +93,12 @@ export interface PluginLoader {
       },
       {
         from: "async function bootLoad(plugins: LoadablePlugin[]): Promise<void>",
-        to: "async function bootLoad(plugins: LoadablePlugin[], run?: StartupPluginRunner): Promise<void>",
+        to: "async function bootLoad(plugins: LoadablePlugin[], run: StartupPluginRunner): Promise<void>",
       },
       {
         contains: "async function bootLoad(",
         from: "            await enable(p);",
-        to: "            if (run) await run(p, enable);\n            else await enable(p);",
+        to: "            await run(p, enable);",
       },
     ]);
   }

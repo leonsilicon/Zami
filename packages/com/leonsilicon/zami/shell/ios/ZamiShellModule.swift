@@ -16,7 +16,6 @@ public class ZamiShellModule: Module {
     }
 
     Function("setScripts") { (start: String, launch: String) in
-      ZamiWebApp.shared.install()
       ZamiWebApp.shared.scripts = .init(start: Data(start.utf8), launch: Data(launch.utf8))
     }
 

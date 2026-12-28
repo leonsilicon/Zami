@@ -308,31 +308,6 @@ const clientEdits = [
         // A logout/reconnect during that await must win over this snapshot.
         if (matrixClient !== client || roomListComplete) return;
     }
-    for (const [spaceId, list] of Object.entries(snapshot.hierarchies ?? {}))
-        if (!hierarchyCache.has(spaceId)) setHierarchyCache(spaceId, list);
-    roomListCache = cache;
-    for (const r of snapshot.rooms) {
-        if (r.unread !== undefined) {
-            savedUnreadVerdicts.set(r.roomId, {
-                unread: !!r.unread,
-                highlight: r.unread ? (r.highlight ?? 0) : 0,
-            });
-        }
-    }
-    bootUnread.restore(
-        snapshot.rooms
-            .filter((r) => r.unread !== undefined)
-            .map((r) => [
-                r.roomId,
-                {
-                    unread: !!r.unread,
-                    highlight: r.unread ? (r.highlight ?? 0) : 0,
-                },
-            ]),
-    );
-    void decryptCachedEvents(client, cache, preferredRoomId);
-}
-
 `,
     to: `const pendingRoomLists = new WeakMap<MatrixClient, ReturnType<typeof loadSnapshot>>();
 
@@ -428,31 +403,13 @@ async function hydrateRoomListCache(client: MatrixClient): Promise<void> {
     if (matrixClient !== client) return;
     hydrateLearnedMediaSizes(savedSizes ?? []);
     if (!snapshot || roomListComplete) return;
-    for (const [spaceId, list] of Object.entries(snapshot.hierarchies ?? {}))
-        if (!hierarchyCache.has(spaceId)) setHierarchyCache(spaceId, list);
-    roomListCache = materializeSnapshot(client, snapshot, true);
-    for (const r of snapshot.rooms) {
-        if (r.unread !== undefined) {
-            savedUnreadVerdicts.set(r.roomId, {
-                unread: !!r.unread,
-                highlight: r.unread ? (r.highlight ?? 0) : 0,
-            });
-        }
-    }
-    bootUnread.restore(
-        snapshot.rooms
-            .filter((r) => r.unread !== undefined)
-            .map((r) => [
-                r.roomId,
-                {
-                    unread: !!r.unread,
-                    highlight: r.unread ? (r.highlight ?? 0) : 0,
-                },
-            ]),
-    );
-}
-
+    const cache = materializeSnapshot(client, snapshot);
 `,
+  },
+  {
+    contains: "async function hydrateRoomListCache(",
+    from: "    void decryptCachedEvents(client, cache, preferredRoomId);\n",
+    to: "",
   },
   {
     contains: "function decryptCachedEvents(",
@@ -503,10 +460,6 @@ import { latestMessage } from "$lib/utils/roomPreview";`,
   },
   {
     from: `/** Turn a snapshot back into detached, read-only Room objects. */
-export function materializeSnapshot(
-    client: MatrixClient,
-    snapshot: RoomListSnapshot,
-): MaterializedCache {
 `,
     to: `const deferredTimelines = new WeakMap<Room, Partial<IEvent>[]>();
 
@@ -534,11 +487,6 @@ export function restoreCachedTimeline(room: Room): void {
 }
 
 /** Turn a snapshot back into detached, read-only Room objects. */
-export function materializeSnapshot(
-    client: MatrixClient,
-    snapshot: RoomListSnapshot,
-    deferTimelines = false,
-): MaterializedCache {
 `,
   },
   {
@@ -546,7 +494,7 @@ export function materializeSnapshot(
     from: `                for (const raw of replay) {
                     set.addEventToTimeline(toEvent(raw), timeline, {`,
     to: `                // A reaction or edit can follow the newest displayable message.
-                const preview = deferTimelines ? replay.findLastIndex(hasCachedPreview) : 0;
+                const preview = replay.findLastIndex(hasCachedPreview);
                 const first = preview < 0 ? replay.length - 1 : preview;
                 if (first > 0) deferredTimelines.set(room, replay.slice(0, first));
                 for (let i = first; i < replay.length; i++) {

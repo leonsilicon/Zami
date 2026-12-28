@@ -182,14 +182,7 @@ export default function codemod(root: SgRoot): string | null {
         'class="fixed inset-y-0 left-0 z-40 flex flex-col w-[19.5rem]"',
         'class="zami-sidebar absolute inset-y-0 left-0 z-40 flex flex-col w-[19.5rem]"',
       ],
-      [
-        'style="width: calc(4.5rem + {roomListWidth}px);"\n            >\n                <div class="flex flex-1 min-h-0 overflow-hidden">',
-        'style="width: {roomListWidth}px;"\n            >\n                <div class="zami-sidebar-body flex flex-1 min-h-0 overflow-hidden">',
-      ],
-      [
-        'aria-hidden={leftDrawerClosed ? "true" : undefined}\n            >\n                <div class="flex flex-1 min-h-0 overflow-hidden">',
-        'aria-hidden={leftDrawerClosed ? "true" : undefined}\n            >\n                <div class="zami-sidebar-body flex flex-1 min-h-0 overflow-hidden">',
-      ],
+      ['style="width: calc(4.5rem + {roomListWidth}px);"', 'style="width: {roomListWidth}px;"'],
     ]);
   }
 

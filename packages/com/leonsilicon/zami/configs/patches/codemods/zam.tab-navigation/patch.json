@@ -3,7 +3,6 @@
   "bundles": [
     { "path": "src/lib/components/layout/AppShell.svelte", "language": "html" },
     { "path": "src/lib/components/layout/AppSettings.svelte", "language": "html" },
-    { "path": "src/lib/components/layout/MessageArea.svelte", "language": "html" },
     { "path": "src/lib/components/layout/NotificationsPanel.svelte", "language": "html" },
     { "path": "src/lib/components/layout/ProfileFooter.svelte", "language": "html" },
     { "path": "src/lib/components/layout/SpaceSidebar.svelte", "language": "html" },

@@ -1,4 +1,4 @@
-// The messages between the page (bootstrap.ts) and React Native (controller.ts, bridge.ts).
+// The messages between the page (bootstrap.ts) and React Native (create-shell.ts, bridge.ts).
 // The Capacitor ones are Capacitor's own native bridge protocol.
 //
 // Everything the page sends is in an envelope that names the document it's from

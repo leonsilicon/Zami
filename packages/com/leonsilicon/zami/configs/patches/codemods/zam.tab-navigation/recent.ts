@@ -57,7 +57,6 @@ export function getRecentRoomMessages(limit: number, ignored: ReadonlySet<string
         eventId: id,
         sender,
         ts: event.getTs(),
-        threadRootId,
         read: !userId || sender === userId ||
             (threadRootId ? room.getThread(threadRootId) ?? room : room).hasUserReadEvent(userId, id),
     }));
@@ -161,35 +160,12 @@ export const notificationsChanges: Change[] = [
     "    $effect(() => {\n        if (recentMessages) return;\n        refresh();",
   ],
   [
-    "        read: boolean;\n    }",
-    "        read: boolean;\n        threadRootId?: string | null;\n    }",
-  ],
-  [
     "        void notificationsState.tick;",
     "        if (recentMessages) return recentItems;\n        void notificationsState.tick;",
   ],
   [
-    `    function jump(roomId: string, eventId: string) {
-        // Queued like a notification tap: MessageArea runs it once its room
-        // is this one. Calling onJumpTo straight after the room switch ran it
-        // against the room still on screen, so a mention elsewhere never
-        // jumped. A thread reply opens its thread (MessageArea.scrollToMessage).
-        if (eventId) navigateToRoom(roomId, eventId);
-        else {
-            navigateToRoom(roomId);
-            onJumpTo(roomId, eventId);
-        }
-        onClose();
-    }`,
-    `    function jump(item: DisplayItem) {
-        const { roomId, eventId, threadRootId } = item;
-        if (eventId) navigateToRoom(roomId, eventId, threadRootId ?? undefined);
-        else {
-            navigateToRoom(roomId);
-            onJumpTo?.(roomId, eventId);
-        }
-        onClose?.();
-    }`,
+    "            onJumpTo(roomId, eventId);\n        }\n        onClose();",
+    "            onJumpTo?.(roomId, eventId);\n        }\n        onClose?.();",
   ],
   [
     `    class="{interfaceState.isMobile
@@ -226,7 +202,6 @@ export const notificationsChanges: Change[] = [
     '<div class="p-2 space-y-1">',
     '<div class={recentMessages ? "zami-recent-list" : "p-2 space-y-1"}>',
   ],
-  ["onclick={() => jump(n.roomId, n.eventId)}", "onclick={() => jump(n)}"],
   [
     'class="block w-full text-start p-2 rounded-lg hover:bg-zam-messageHover transition-colors cursor-pointer border-s-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-zam-accent {n.read',
     'class="zami-notification-row block w-full text-start p-2 rounded-lg hover:bg-zam-messageHover transition-colors cursor-pointer border-s-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-zam-accent {n.read',

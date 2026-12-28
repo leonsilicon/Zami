@@ -21,8 +21,6 @@ class ZamiShellModule : Module() {
     }
 
     Function("webAppURL") {
-      val context = appContext.reactContext?.applicationContext ?: return@Function null
-      ZamiWebApp.install(context)
       if (ZamiWebApp.available()) ZamiWebApp.ORIGIN + "/" else null
     }
 

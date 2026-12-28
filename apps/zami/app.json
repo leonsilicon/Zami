@@ -21,7 +21,7 @@
         "NSMicrophoneUsageDescription": "Zami uses the microphone for voice messages and calls.",
         "NSLocationWhenInUseUsageDescription": "Zami shares your location only when you choose to send it.",
         "NSPhotoLibraryAddUsageDescription": "Zami saves the images and videos you choose to your photo library.",
-        "UIBackgroundModes": ["audio", "remote-notification"]
+        "UIBackgroundModes": ["audio"]
       },
       "privacyManifests": {
         "NSPrivacyTracking": false,

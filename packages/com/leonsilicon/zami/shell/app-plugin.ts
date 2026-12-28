@@ -1,8 +1,6 @@
-// Capacitor's App plugin (@capacitor/app): the app's state, deep links and Android's back
-// button. Zam uses it for sign-in callbacks (`appUrlOpen`, `getLaunchUrl`) and the back
-// button.
-import * as Application from "expo-application";
-import { AppState, BackHandler, Linking, Platform } from "react-native";
+// Capacitor's App plugin (@capacitor/app), as far as Zam uses it: for sign-in callbacks
+// (`appUrlOpen`, `getLaunchUrl`) and Android's back button.
+import { BackHandler, Linking, Platform } from "react-native";
 import type { PluginEvents, ShellPlugin } from "#bridge";
 
 export interface AppPlugin {
@@ -19,7 +17,6 @@ const DUPLICATE_URL_MS = 10_000;
 
 export function createAppPlugin(): AppPlugin {
   let events: PluginEvents | null = null;
-  let backButtonHandled = true;
   const recentUrls = new Map<string, number>();
   /** The document that's told what the app was launched with. */
   let launchDocument: string | null = null;
@@ -35,13 +32,6 @@ export function createAppPlugin(): AppPlugin {
   const plugin: ShellPlugin = {
     name: "App",
     methods: {
-      getInfo: () => ({
-        name: Application.applicationName ?? "Zami",
-        id: Application.applicationId ?? "",
-        build: Application.nativeBuildVersion ?? "",
-        version: Application.nativeApplicationVersion ?? "",
-      }),
-      getState: () => ({ isActive: AppState.currentState === "active" }),
       // To the launch's own document alone: one that's loaded later in the run (an account
       // switch, a new web process) would follow the same link again.
       getLaunchUrl: async (_options, { document }) => {
@@ -54,33 +44,17 @@ export function createAppPlugin(): AppPlugin {
       exitApp: () => {
         if (Platform.OS === "android") BackHandler.exitApp();
       },
-      minimizeApp: () => {
-        if (Platform.OS === "android") BackHandler.exitApp();
-      },
-      toggleBackButtonHandler: ({ enabled }) => {
-        backButtonHandled = enabled !== false;
-      },
     },
     start(pluginEvents) {
       events = pluginEvents;
-      let active = AppState.currentState === "active";
-      const state = AppState.addEventListener("change", (next) => {
-        const isActive = next === "active";
-        if (isActive === active) return;
-        active = isActive;
-        pluginEvents.emit("appStateChange", { isActive });
-        pluginEvents.emit(isActive ? "resume" : "pause");
-      });
       const links = Linking.addEventListener("url", ({ url }) => openUrl(url));
-      // With no listener (or with it turned off), the back button does what it does in
-      // any app.
+      // With no listener, the back button does what it does in any app.
       const back = BackHandler.addEventListener("hardwareBackPress", () => {
-        if (!backButtonHandled || pluginEvents.listenerCount("backButton") === 0) return false;
+        if (pluginEvents.listenerCount("backButton") === 0) return false;
         pluginEvents.emit("backButton");
         return true;
       });
       return () => {
-        state.remove();
         links.remove();
         back.remove();
         events = null;

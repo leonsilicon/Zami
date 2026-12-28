@@ -1,7 +1,7 @@
 import type { SgRoot } from "@codemod.com/jssg-types/main";
 import { editText, type Change } from "@-/com.leonsilicon.zami.configs.patches.codemods";
 import { matrixChanges, notificationsChanges } from "#recent";
-import { messageAreaChanges, roomsChanges } from "#rooms";
+import { roomsChanges } from "#rooms";
 import { footerChanges, profileChanges, settingsChanges } from "#settings";
 import { shellChanges } from "#shell";
 import { spaceChanges } from "#spaces";
@@ -11,7 +11,6 @@ const changes: Record<string, Change[]> = {
   "AppSettings.svelte": settingsChanges,
   "AccountSettings.svelte": profileChanges,
   "ProfileFooter.svelte": footerChanges,
-  "MessageArea.svelte": messageAreaChanges,
   "NotificationsPanel.svelte": notificationsChanges,
   "SpaceSidebar.svelte": spaceChanges,
   "client.ts": matrixChanges,

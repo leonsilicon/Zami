@@ -15,4 +15,4 @@ export {
 export { newestOf } from "#newest";
 export { appStoreBuild, zamiVersion } from "#store-build";
 export { contentFilter, matchesMutedPhrase, setMutedPhrases } from "#safety.svelte";
-export { giveWay, pace, SLICE_MS, turn } from "#turns";
+export { giveWay, rest, SLICE_MS, turn } from "#turns";

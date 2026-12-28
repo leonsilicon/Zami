@@ -24,7 +24,7 @@ export function createBrowserPlugin(options: { onRedirect: (url: string) => void
   return {
     name: "Browser",
     methods: {
-      open: async ({ url, toolbarColor }) => {
+      open: async ({ url }) => {
         if (typeof url !== "string" || url === "")
           throw new PluginError("Must provide a URL to open");
         const session = Symbol("sign-in");
@@ -34,11 +34,7 @@ export function createBrowserPlugin(options: { onRedirect: (url: string) => void
         if (replaces) await close();
         if (current !== session) return;
         // Resolves when the page is up, as Capacitor's does; the session runs on.
-        void WebBrowser.openAuthSessionAsync(
-          url,
-          `${LOGIN_SCHEME}:/`,
-          typeof toolbarColor === "string" ? { toolbarColor } : {},
-        )
+        void WebBrowser.openAuthSessionAsync(url, `${LOGIN_SCHEME}:/`)
           .then((result) => {
             if (result.type === "success") options.onRedirect(result.url);
           })

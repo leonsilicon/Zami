@@ -8,7 +8,7 @@ export default function codemod(root: SgRoot): string | null {
       to:
         'import { bootMark, logBootTimeline } from "$lib/utils/bootTiming";\n' +
         "// Zami: what a launch has to do gives way to what the page is asked to do.\n" +
-        'import { giveWay, pace, SLICE_MS, turn } from "@-/com.leonsilicon.zami.plugins/web";\n',
+        'import { giveWay, rest as restFor, SLICE_MS, turn } from "@-/com.leonsilicon.zami.plugins/web";\n',
     },
     {
       from: `function kickSync(client: MatrixClient): void {`,
@@ -288,10 +288,9 @@ function sliceSavedSyncReplay(client: MatrixClient): boolean {
         each: (roomIds: string[]) => Promise<void>,
     ): Promise<void> => {
         // (A slice in each frame the page draws: it keeps drawing, at its rate.)
-        const pacing = pace(REPLAY_PATIENCE_MS, { eachFrame: true });
         let size = 1;
         for (let from = 0; from < roomIds.length; ) {
-            await pacing.rest();
+            await restFor(REPLAY_PATIENCE_MS);
             if (over()) return;
             const started = performance.now();
             const slice = roomIds.slice(from, from + size);
@@ -478,10 +477,9 @@ function finishSavedSyncReplay(client: MatrixClient): void {
     const others = async (): Promise<void> => {
         const stale = (): boolean =>
             matrixClient !== client || replayRoomSetups !== setups;
-        const pacing = pace(REPLAY_BACKGROUND_PATIENCE_MS, { eachFrame: true });
         let size = 1;
         for (let i = 0; i < rest.length; ) {
-            await pacing.rest();
+            await restFor(REPLAY_BACKGROUND_PATIENCE_MS);
             if (stale()) return;
             const started = performance.now();
             const events = rest.slice(i, i + size);
@@ -497,7 +495,7 @@ function finishSavedSyncReplay(client: MatrixClient): void {
             );
         }
         for (const [roomId, setup] of setups) {
-            await pacing.rest();
+            await restFor(REPLAY_BACKGROUND_PATIENCE_MS);
             if (stale()) return;
             if (roomId !== openRoomId) await setup().catch(() => {});
         }

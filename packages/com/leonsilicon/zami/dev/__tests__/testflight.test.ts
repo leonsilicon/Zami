@@ -10,7 +10,6 @@ import {
   exportOptions,
   runIosRelease,
   signReleaseManually,
-  variantFromArgs,
   type ExportSigning,
 } from "#testflight";
 
@@ -134,19 +133,6 @@ describe("App Store Connect key", () => {
         Buffer.from(signature!, "base64url"),
       ),
     ).toBe(true);
-  });
-});
-
-describe("variantFromArgs", () => {
-  test("defaults to staging for TestFlight and supports production for App Store builds", () => {
-    expect(variantFromArgs([])).toBe("staging");
-    expect(variantFromArgs(["--app-store"], "production")).toBe("production");
-    expect(variantFromArgs(["--variant", "staging"])).toBe("staging");
-  });
-
-  test("refuses a variant the app doesn't have", () => {
-    expect(() => variantFromArgs(["--variant", "beta"])).toThrow(/production, staging/);
-    expect(() => variantFromArgs(["--variant"])).toThrow(/not undefined/);
   });
 });
 

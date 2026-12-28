@@ -9,14 +9,14 @@
 // ASC_KEY_P8) and one of the team's distribution certificates in the keychain. On
 // GitHub Actions it writes the build number to the job summary.
 import { appendFileSync } from "node:fs";
-import { ascKeyFromEnv, runIosRelease, variantFromArgs } from "#testflight";
+import { ascKeyFromEnv, runIosRelease } from "#testflight";
 
 const args = process.argv.slice(2);
 const appStore = args.includes("--app-store");
 const exportOnly = args.includes("--export-only");
 if (appStore && exportOnly) throw new Error("Choose either --app-store or --export-only.");
 const destination = appStore ? "app-store" : exportOnly ? "export" : "testflight";
-const variant = variantFromArgs(args, destination === "testflight" ? "staging" : "production");
+const variant = destination === "testflight" ? "staging" : "production";
 const version = await runIosRelease({ key: ascKeyFromEnv(), destination, variant });
 if (process.env.GITHUB_STEP_SUMMARY) {
   const summary = {

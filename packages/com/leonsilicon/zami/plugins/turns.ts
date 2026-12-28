@@ -134,37 +134,13 @@ export async function giveWay(patience: number): Promise<void> {
   }
 }
 
-/** Paces a long job: it asks whether its slice is `spent`, and `rest`s when it is. */
-export interface Pace {
-  /** Whether the work has held the thread for a slice since it last rested. */
-  spent(): boolean;
-  /** Gives way, then starts the next slice. */
-  rest(): Promise<void>;
-}
-
-export interface PaceOptions {
-  /**
-   * One slice in each frame the page draws, not one after the other: for work nobody is
-   * waiting for, which then leaves the page at least half of every frame.
-   */
-  eachFrame?: boolean;
-}
-
 /**
- * A pace for one long job. `patience` is how long it waits for the page to stop being used
- * each time it rests: short for what the app is waiting for (its rooms), long for what
- * nobody is (messages of rooms that aren't open).
+ * Rests between two slices of a long job, so that it takes one slice in each frame the
+ * page draws, which leaves the page at least half of every frame. `patience` is how long
+ * it then waits for the page to stop being used: short for what the app is waiting for (its
+ * rooms), long for what nobody is (messages of rooms that aren't open).
  */
-export function pace(patience: number, options: PaceOptions = {}): Pace {
-  const { eachFrame = false } = options;
-  watchInput();
-  let started = now();
-  return {
-    spent: () => now() - started >= SLICE_MS,
-    async rest() {
-      if (eachFrame) await frame();
-      await giveWay(patience);
-      started = now();
-    },
-  };
+export async function rest(patience: number): Promise<void> {
+  await frame();
+  await giveWay(patience);
 }

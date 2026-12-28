@@ -18,9 +18,9 @@ const response = await handle(request); // a fetch handler: Request in, Response
 ```
 
 - `GET /health` answers 200 `OK`, like Sygnal's, for Zam's Settings → Debug Info.
-- A pusher's `default_payload.expo` holds the Expo message fields the app sets (`title`,
-  `body`, `sound`, `channelId`, `mutableContent`, …: `APP_FIELDS` in `expo.ts`). The rest
-  of `default_payload`, plus the push's event and room ids and counts, becomes the
-  message's `data`. `to` and `data` are always the gateway's.
+- A pusher's `default_payload.expo` holds the Expo message fields the app sets (`body`,
+  `sound` and `mutableContent`: `APP_FIELDS` in `expo.ts`). The rest of `default_payload`,
+  plus the push's event and room ids and counts, becomes the message's `data`. Every other
+  field is the gateway's.
 - It forwards no message content, so it suits `event_id_only` pushers. Sender, room name
   and content are never read.

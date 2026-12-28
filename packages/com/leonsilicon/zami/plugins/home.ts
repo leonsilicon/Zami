@@ -41,7 +41,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function readJson(storage: HomeStorage, key: string): Record<string, unknown> {
+export function readJson(storage: HomeStorage, key: string): Record<string, unknown> {
   try {
     const parsed: unknown = JSON.parse(storage.getItem(key) ?? "{}");
     return isRecord(parsed) ? parsed : {};
@@ -75,16 +75,8 @@ export function writeHome(
   pluginId: string,
   options: HomeOptions,
 ): Home {
-  if (typeof options?.roomId !== "string" || !options.roomId) {
-    throw new TypeError("zam.zami.app.home.set needs a roomId");
-  }
-  const home: Home = {
-    roomId: options.roomId,
-    spaceId: options.spaceId || null,
-    until:
-      typeof options.until === "number" && Number.isFinite(options.until) ? options.until : null,
-    pluginId,
-  };
+  const home = parseHome({ ...options, pluginId });
+  if (!home) throw new TypeError("zam.zami.app.home.set needs a roomId");
   storage.setItem(HOMES_KEY, JSON.stringify({ ...readJson(storage, HOMES_KEY), [userId]: home }));
   return home;
 }

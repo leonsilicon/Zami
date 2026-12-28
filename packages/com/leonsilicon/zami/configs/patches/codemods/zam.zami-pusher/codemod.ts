@@ -57,7 +57,6 @@ function expoPayload(tagPayload: ReturnType<typeof pushTagPayload>) {
             expo: {
                 body: t("notificationPrivacy.newMessage"),
                 sound: "default",
-                ...(isIos() ? { mutableContent: true } : {}),
             },
         },
     };

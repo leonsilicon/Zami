@@ -163,7 +163,7 @@ doesn't open it again.
 
 | Plugin            | What Zam uses it for                                                               | Here                                                                              |
 | ----------------- | ---------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
-| App               | sign-in callbacks (`appUrlOpen`, `getLaunchUrl`), the back button, `exitApp`       | Linking, AppState, BackHandler                                                    |
+| App               | sign-in callbacks (`appUrlOpen`, `getLaunchUrl`), the back button, `exitApp`       | Linking, BackHandler                                                              |
 | Browser           | sign-in pages, which redirect to `com.leonsilicon.zami:`                           | an authentication session (expo-web-browser), whose redirect becomes `appUrlOpen` |
 | Preferences       | its native session mirror and flags                                                | expo-sqlite's key-value store, under Capacitor's key names                        |
 | MediaSaver        | saving attachments, images, videos and exported encryption keys                    | Photos, or a sheet to choose a place in (iOS); Downloads (Android)                |
