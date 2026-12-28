@@ -254,6 +254,12 @@ jobs:
           tar -xzf zami-simulator.tgz
           rm -r Zami.app/zami-web
           tar -xzf zami-web.tgz -C Zami.app
+      # Bun installs everything at the root. Frostline looks for the app's own node_modules first.
+      - name: Give the app a node_modules folder
+        run: |
+          mkdir -p apps/zami/node_modules/.bin
+          ln -s ../../../../node_modules/.bin/expo apps/zami/node_modules/.bin/expo
+          test -e apps/zami/node_modules/.bin/expo
       # Installs Frostline and puts this commit's JavaScript into the build.
       - id: frostline
         uses: crowd-volt/frostline@ab05b1d1733e867c6fcd86085d229babbe95edae # v0.2.0
