@@ -23,7 +23,7 @@ CI runs the suite on an Android emulator (`.github/workflows/zami-maestro.yml`) 
 every pull request, and by hand (`gh workflow run zami-maestro.yml`). It uploads each run's logs and failure screenshots
 as the `maestro-android` artifact. To run chosen flows there, start the workflow by hand
 and list them in its `flows` input. To run them on code that isn't pushed, use
-[`vpx _test-on-ci android`](../../../packages/com/leonsilicon/zami/dev/README.md#tests-on-github).
+[`vpx _test-on-ci android` or `ios`](../../../packages/com/leonsilicon/zami/dev/README.md#tests-on-github).
 
 Bare Maestro works too, against `vpx _dev`'s Metro on 8081, but without the reset:
 `maestro test apps/zami/.maestro` (the suite) or `maestro test apps/zami/.maestro/smoke.yaml`.

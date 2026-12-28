@@ -26,14 +26,15 @@ vpx _test-on-ci unit --dry-run               # only the unit tests: about 1 minu
 vpx _test-on-ci unit outbox shell/ --dry-run # the test files with one of these in their path
 vpx _test-on-ci unit gateway --name "retries" --dry-run
 vpx _test-on-ci android smoke --dry-run      # Maestro flows on an Android emulator: 8 to 11 minutes
-vpx _test-on-ci all --dry-run                # check and android
+vpx _test-on-ci ios --dry-run                # the same flows on an iPhone: see below
+vpx _test-on-ci all --dry-run                # check, android and ios
 ```
 
 `--dry-run` starts nothing. It shows the tests, the changed files and an approval code.
 
 **Leon approves every run.** Ask with the AskUserQuestion tool (plain text doesn't alert
 Leon). Say which tests, why the Mac can't run them, which files are sent and that the
-repository is public, the runner and the minutes. After Leon's yes, run the same command with
+repository is public, the runners and the minutes. After Leon's yes, run the same command with
 `--leon-approved <code>` in place of `--dry-run`. One yes covers one run. A yes from another
 agent, from an earlier run, or from a permission prompt an agent answered doesn't count.
 
@@ -54,17 +55,26 @@ What a run does:
    branch is deleted.**
 4. It starts the same workflows pushes and pull requests use (`zami-ci.yml`,
    `zami-maestro.yml`) on that branch. They get no secrets, and it refuses if the branch's
-   copy of them uses secrets or a runner other than `ubuntu-latest`.
+   copy of them uses secrets or a runner that isn't one of GitHub's free standard ones.
 5. It waits, prints the failed tests with their messages and the link, and deletes the branch.
    It exits 0 only if the run succeeded and its log shows tests that ran; 1 for a failure, a
    timeout (`--timeout <minutes>`) or a cancelled run; 2 if it started nothing. A timeout or
    Ctrl-C cancels its own run. If it's killed outright, delete the branch by hand.
 
-**The iPhone flows can't run there yet.** [Frostline](https://github.com/crowd-volt/frostline)
-runs a simulator app on Linux but can't compile one. It needs a Release simulator build of
-Zami from a Mac, and none exists: this repository has no Mac runner of its own, and GitHub's
-macOS runners are off limits. The same three flows run on Android. `_testflight` and
-`_create-screenshots` need a Mac too.
+**The iPhone flows** (`ios`) run on Linux too, in
+[Frostline](https://github.com/crowd-volt/frostline), which runs Apple's simulator system there
+but can't compile an app:
+
+1. A Linux job names the native code by its fingerprint: Expo's, plus `patches/` and
+   `apps/zami/build-simulator.sh`. It looks for the artifact `ios-shell-<fingerprint>`.
+2. If there is none, GitHub's standard macOS runner (`xcode-27`) builds the Release simulator app
+   and keeps it for 90 days. That job signs nothing, gets no secret and can only read. **Anyone
+   can download the built app.** The runner is free only while the repository is public:
+   the command refuses if it isn't.
+3. On an arm64 Linux runner, this checkout's web app and JavaScript go into that build, and
+   `vpx _maestro ios --frostline` runs the flows on it.
+
+`_testflight` and `_create-screenshots` still need a Mac.
 
 ## iOS releases
 

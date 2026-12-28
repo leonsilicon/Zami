@@ -10,7 +10,10 @@
 //   --port <port>                     the Metro port (default 8091; started if not running)
 //   --build                           build and install the app first
 //   --keep-metro                      leave the Metro the run started running
+//   --frostline <Zami.app>            the iPhone flows on Linux: this Release simulator build,
+//                                     in Frostline (which must be installed)
 import { parseArgs } from "node:util";
+import { runOnFrostline } from "#frostline";
 import { DEFAULT_METRO_PORT } from "#metro";
 import { runMaestro, type Platform } from "#run";
 
@@ -21,6 +24,7 @@ const { values, positionals } = parseArgs({
     port: { type: "string" },
     build: { type: "boolean", default: false },
     "keep-metro": { type: "boolean", default: false },
+    frostline: { type: "string" },
   },
 });
 
@@ -34,16 +38,24 @@ if (!Number.isInteger(metroPort) || metroPort <= 0) {
   process.exit(2);
 }
 
+if (values.frostline !== undefined && platform !== "ios") {
+  console.error("error: --frostline runs the iPhone flows");
+  process.exit(2);
+}
+
 try {
-  process.exitCode = await runMaestro({
-    platform,
-    flows,
-    device: values.device,
-    metroPort,
-    build: values.build,
-    keepMetro: values["keep-metro"],
-    cwd: process.cwd(),
-  });
+  process.exitCode =
+    values.frostline === undefined
+      ? await runMaestro({
+          platform,
+          flows,
+          device: values.device,
+          metroPort,
+          build: values.build,
+          keepMetro: values["keep-metro"],
+          cwd: process.cwd(),
+        })
+      : await runOnFrostline(values.frostline, flows, process.cwd());
 } catch (error) {
   console.error(`error: ${(error as Error).message}`);
   process.exitCode = 1;

@@ -33,12 +33,18 @@ describe("test on CI: choosing tests", () => {
     });
     expect(jobs("unit")[0]?.inputs).toEqual({ tests: "all" });
     expect(jobs("android", "smoke")[0]?.inputs).toEqual({ flows: "smoke" });
-    expect(jobs("all").map((job) => job.workflow)).toEqual(["zami-ci.yml", "zami-maestro.yml"]);
+    expect(jobs("ios", "smoke")[0]?.inputs).toEqual({ platform: "ios", flows: "smoke" });
+    expect(jobs("all").map((job) => job.workflow)).toEqual([
+      "zami-ci.yml",
+      "zami-maestro.yml",
+      "zami-maestro.yml",
+    ]);
   });
 
   test("refuses a name that matches nothing, which the workflow could pass without running", () => {
     expect(() => jobs("unit", "bridge", "nothing")).toThrow(/nothing/);
     expect(() => jobs("android", "nothing")).toThrow(/nothing/);
+    expect(() => jobs("ios", "nothing")).toThrow(/nothing/);
   });
 
   test("refuses what a shell on the runner would read as more than a name", () => {
@@ -46,14 +52,13 @@ describe("test on CI: choosing tests", () => {
     expect(() => parseCommand(["unit", "a b"])).toThrow(/Not a test file/);
   });
 
-  test("refuses the iPhone flows, unknown suites and no suite", () => {
-    expect(() => parseCommand(["ios"])).toThrow(/Frostline/);
+  test("refuses unknown suites and no suite", () => {
     expect(() => parseCommand(["everything"])).toThrow(/no suite/);
     expect(() => parseCommand([])).toThrow(/Usage/);
   });
 
   test("exits 2 when it starts nothing", async () => {
-    expect(await runTestOnCi(["ios"])).toBe(2);
+    expect(await runTestOnCi(["everything"])).toBe(2);
   });
 });
 
@@ -184,20 +189,27 @@ describe("test on CI: the workflows", () => {
     readFileSync(join(repoRoot(import.meta.dirname), ".github/workflows", name), "utf8");
 
   test("this checkout's workflows can be started", () => {
-    expect(
-      workflowProblem(workflow("zami-ci.yml"), jobs("unit", "--name", "x")[0]!),
-    ).toBeUndefined();
-    expect(
-      workflowProblem(workflow("zami-maestro.yml"), jobs("android", "smoke")[0]!),
-    ).toBeUndefined();
+    const named = jobs("unit", "--name", "x")[0]!;
+    expect(workflowProblem(workflow("zami-ci.yml"), named, true)).toBeUndefined();
+    const flows = jobs("ios", "smoke")[0]!;
+    expect(workflowProblem(workflow("zami-maestro.yml"), flows, true)).toBeUndefined();
+  });
+
+  test("refuses the macOS runner unless the repository is public", () => {
+    const flows = jobs("ios")[0]!;
+    expect(workflowProblem(workflow("zami-maestro.yml"), flows, false)).toMatch(/cost money/);
   });
 
   test("refuses other runners, secrets, called workflows and missing inputs", () => {
     const yaml = workflow("zami-ci.yml");
-    expect(workflowProblem(yaml.replace("ubuntu-latest", "macos-latest"), job)).toMatch(/runner/);
-    expect(workflowProblem(`${yaml}\n# \${{ secrets.KEY }}`, job)).toMatch(/secrets/);
-    expect(workflowProblem(workflow("zami-testflight.yml"), job)).toBeDefined();
-    expect(workflowProblem(yaml.replace("      tests:", "      other:"), job)).toMatch(/trunk/);
+    expect(workflowProblem(yaml.replace("ubuntu-latest", "xcode-27-xlarge"), job, true)).toMatch(
+      /runners/,
+    );
+    expect(workflowProblem(`${yaml}\n# \${{ secrets.KEY }}`, job, true)).toMatch(/secrets/);
+    expect(workflowProblem(workflow("zami-testflight.yml"), job, true)).toBeDefined();
+    expect(workflowProblem(yaml.replace("      tests:", "      other:"), job, true)).toMatch(
+      /trunk/,
+    );
   });
 });
 
@@ -213,6 +225,8 @@ describe("test on CI: reading logs", () => {
     expect(passedCount(log("      Tests  156 skipped (156)"), "zami-ci.yml")).toBe(0);
     const maestro = "Maestro on android (emulator-5554): 3 passed, 0 failed";
     expect(passedCount(log(maestro), "zami-maestro.yml")).toBe(3);
+    const iphone = "Maestro on ios (frostline): 1 passed, 2 failed";
+    expect(passedCount(log(iphone), "zami-maestro.yml")).toBe(0);
   });
 
   test("shows the failed step from its list of failures", () => {

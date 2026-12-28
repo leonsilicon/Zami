@@ -1,7 +1,7 @@
 // `vpx _maestro`: runs Maestro flows one at a time against the Zami app, each from a fresh
 // install state, with the app's JS served by this checkout's Metro.
 import { spawn, spawnSync } from "node:child_process";
-import { createWriteStream, mkdirSync, writeFileSync } from "node:fs";
+import { createWriteStream, mkdirSync } from "node:fs";
 import { join, relative } from "node:path";
 import { runDev } from "@-/com.leonsilicon.zami.dev";
 import { repoRoot } from "@-/com.leonsilicon.zami.paths";
@@ -9,6 +9,7 @@ import * as android from "#android";
 import { resolveFlows, type Flow } from "#flows";
 import * as ios from "#ios";
 import { Metro } from "#metro";
+import { makeRunDir, summarize, writeReport, type FlowResult } from "#report";
 
 export const APP_ID = "com.leonsilicon.zami";
 
@@ -26,16 +27,6 @@ export interface MaestroOptions {
   /** Leave a Metro this run started running afterwards. */
   keepMetro: boolean;
   cwd: string;
-}
-
-interface FlowResult {
-  name: string;
-  path: string;
-  status: "passed" | "failed";
-  /** 2 when Maestro's driver failed to start the first time. */
-  attempts: number;
-  seconds: number;
-  output: string;
 }
 
 /** Runs the flows; returns the process exit code (0 when every flow passed). */
@@ -57,12 +48,7 @@ export async function runMaestro(options: MaestroOptions): Promise<number> {
     device = android.resolveAndroidDevice(options.device);
   }
 
-  const runDir = join(
-    root,
-    "node_modules/.cache/zami/maestro",
-    `${platform}-${new Date().toISOString().replaceAll(/[:.]/g, "-")}`,
-  );
-  mkdirSync(runDir, { recursive: true });
+  const runDir = makeRunDir(root, platform);
 
   let metro: Metro | undefined;
   const cleanUp = (): void => {
@@ -92,7 +78,7 @@ export async function runMaestro(options: MaestroOptions): Promise<number> {
       if (platform === "ios") ios.resetApp(device, APP_ID);
       else android.resetApp(device, APP_ID, metro.port);
       results.push(await runFlow(flow, platform, device, metro.port, runDir));
-      writeReport(runDir, platform, device, metro.port, results);
+      writeReport(runDir, { platform, device, metroPort: metro.port }, results);
     }
   } finally {
     process.off("SIGINT", onSignal);
@@ -100,18 +86,7 @@ export async function runMaestro(options: MaestroOptions): Promise<number> {
     cleanUp();
   }
 
-  const failed = results.filter((result) => result.status === "failed");
-  console.log(
-    `\nMaestro on ${platform} (${device}): ${results.length - failed.length} passed, ${failed.length} failed`,
-  );
-  for (const result of results) {
-    const mark = result.status === "passed" ? "✓" : "✗";
-    const output = result.status === "failed" ? `  ${relative(options.cwd, result.output)}` : "";
-    const retried = result.attempts > 1 ? ", retried" : "";
-    console.log(`  ${mark} ${result.name} (${result.seconds}s${retried})${output}`);
-  }
-  console.log(`Report: ${relative(options.cwd, join(runDir, "report.json"))}`);
-  return failed.length === 0 ? 0 : 1;
+  return summarize(platform, device, results, runDir, options.cwd);
 }
 
 function assertMaestroInstalled(): void {
@@ -229,17 +204,4 @@ function runMaestroTest(
     child.on("error", reject);
     child.on("close", (exitCode) => resolve({ code: exitCode ?? 1, stdout }));
   });
-}
-
-function writeReport(
-  runDir: string,
-  platform: Platform,
-  device: string,
-  metroPort: number,
-  flows: FlowResult[],
-): void {
-  writeFileSync(
-    join(runDir, "report.json"),
-    `${JSON.stringify({ platform, device, metroPort, flows }, null, 2)}\n`,
-  );
 }

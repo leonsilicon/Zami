@@ -4,13 +4,13 @@
 # `vpx _maestro` passes METRO_HOST (localhost:<its Metro port>); with bare `maestro test`
 # it falls back to localhost:8081, the port `vpx _dev` serves on. iOS reads it from the
 # RCT_jsLocation launch argument. Android ignores launch arguments for this: the runner
-# points the app at Metro before every flow.
+# points the app at Metro before every flow. A Release build, which Frostline runs, has its
+# JS inside and ignores it. Frostline has no evalScript, so the default is an expression.
 appId: com.leonsilicon.zami
 ---
-- evalScript: '${output.metroHost = typeof METRO_HOST === "undefined" ? "localhost:8081" : METRO_HOST}'
 - launchApp:
     arguments:
-      RCT_jsLocation: ${output.metroHost}
+      RCT_jsLocation: ${METRO_HOST || "localhost:8081"}
 # The first launch after Metro starts bundles the whole app. Waiting on the first screen
 # and the error screens together fails fast on an error instead of waiting out the
 # timeout. A fresh install has no session, so the first screen is Zam's sign-in screen

@@ -20,12 +20,14 @@ const USAGE = `Usage: vpx _test-on-ci <suite> [names…] [options]
   check                    everything Zami CI runs: format, lint, types, unit tests, codemods, bundle
   unit [files…]            only the unit tests, or the test files whose path contains one of these
   android [flows…]         the Maestro flows on an Android emulator: the suite, or these flows
-  all                      check and android
+  ios [flows…]             the same flows on an iPhone, on Linux in Frostline; GitHub's macOS
+                           runner first builds the app if its native code changed
+  all                      check, android and ios
 
   --name <regex>           with unit: only tests whose name matches
   --dry-run                show what would run and be sent, and start nothing
   --leon-approved <code>   start the run Leon approved; --dry-run prints the code
-  --timeout <minutes>      give up, and cancel the run, after this long (default 15, android 45)`;
+  --timeout <minutes>      give up, and cancel the run, after this long (default 15, android 45, ios 120)`;
 
 /** A mistake in the command, or a run it won't start: exit code 2. */
 class Refusal extends Error {}
@@ -67,18 +69,11 @@ export function parseCommand(args: string[]): Command {
   const { values, positionals } = parsed;
   const [suite, ...names] = positionals;
   if (suite === undefined) throw new Refusal(USAGE);
-  if (suite === "ios") {
-    throw new Refusal(
-      "The iPhone flows can't run on CI yet. Frostline runs a simulator app on Linux but can't compile " +
-        "one, and no simulator build of Zami exists to give it: this repository has no Mac runner of " +
-        "its own, and GitHub's macOS runners are off limits. `android` runs the same flows on Android.",
-    );
-  }
-  if (!["check", "unit", "android", "all"].includes(suite)) {
+  if (!["check", "unit", "android", "ios", "all"].includes(suite)) {
     throw new Refusal(`There is no suite ${suite}.\n\n${USAGE}`);
   }
-  if (names.length > 0 && suite !== "unit" && suite !== "android") {
-    throw new Refusal(`${suite} takes no names; use unit or android to choose tests.`);
+  if (names.length > 0 && !["unit", "android", "ios"].includes(suite)) {
+    throw new Refusal(`${suite} takes no names; use unit, android or ios to choose tests.`);
   }
   // They reach a shell on the runner, split at spaces.
   const odd = names.find((name) => !/^[\w@.+/][\w@.+/-]*$/.test(name));
@@ -135,17 +130,31 @@ export function jobsFor(command: Command, files: string[]): Job[] {
       timeoutMinutes: 15,
     });
   }
-  if (suite === "android" || suite === "all") {
+  const onFlows = names.length > 0 ? `the Maestro flows ${names.join(", ")}` : "the Maestro suite";
+  const flows: Record<string, string> = names.length > 0 ? { flows: names.join(" ") } : {};
+  if (suite === "android" || suite === "ios") {
     for (const name of names) {
       const flow = `apps/zami/.maestro/${name.replace(/\.yaml$/, "")}.yaml`;
       if (!files.includes(flow)) throw new Refusal(`What would be sent has no ${flow}.`);
     }
+  }
+  if (suite === "android" || suite === "all") {
     jobs.push({
       workflow: "zami-maestro.yml",
-      inputs: names.length > 0 ? { flows: names.join(" ") } : {},
-      what: `${names.length > 0 ? `the Maestro flows ${names.join(", ")}` : "the Maestro suite"} on an Android emulator`,
+      inputs: flows,
+      what: `${onFlows} on an Android emulator`,
       estimate: "8 to 11 minutes",
       timeoutMinutes: 45,
+    });
+  }
+  if (suite === "ios" || suite === "all") {
+    jobs.push({
+      workflow: "zami-maestro.yml",
+      inputs: { platform: "ios", ...flows },
+      what: `${onFlows} on an iPhone in Frostline`,
+      estimate:
+        "15 to 20 minutes, after 10 to 15 minutes to build the app if its native code changed",
+      timeoutMinutes: 120,
     });
   }
   return jobs;
@@ -319,13 +328,21 @@ export function findSecrets(root: string, snapshot: Snapshot): string[] {
   return found;
 }
 
+/** GitHub's standard runners, which cost nothing for a public repository; `-large` ones do. */
+const LINUX_RUNNERS = ["ubuntu-latest", "ubuntu-24.04-arm"];
+const MAC_RUNNER = "xcode-27";
+
 /** Why a workflow as the snapshot has it must not be started, if there is a reason. */
-export function workflowProblem(yaml: string, job: Job): string | undefined {
+export function workflowProblem(yaml: string, job: Job, isPublic: boolean): string | undefined {
   const runners = [...yaml.matchAll(/^\s*(?:- )?runs-on:\s*(.*?)\s*(?:#.*)?$/gm)].map(
     (match) => match[1]!,
   );
-  if (runners.length === 0 || runners.some((runner) => runner !== "ubuntu-latest")) {
-    return "it must run only on ubuntu-latest, GitHub's free Linux runner";
+  if (!isPublic && runners.includes(MAC_RUNNER)) {
+    return "the repository isn't public, so its macOS runner would cost money";
+  }
+  const other = runners.find((runner) => ![...LINUX_RUNNERS, MAC_RUNNER].includes(runner));
+  if (runners.length === 0 || other !== undefined) {
+    return `it must run only on GitHub's free standard runners, not ${other ?? "nothing"}`;
   }
   if (/\buses:.*\.github\/workflows\//.test(yaml)) return "it must not call another workflow";
   if (/\bsecrets\b\s*[.[:]/.test(yaml)) return "it must not use the repository's secrets";
@@ -367,10 +384,11 @@ export function approvalProblem(
 function describe(snapshot: Snapshot, jobs: Job[]): string {
   const list = (paths: string[]): string => paths.map((path) => `  ${path}`).join("\n");
   const { changed, untracked, dirtySubmodules } = snapshot;
+  const ios = jobs.some((job) => job.inputs.platform === "ios");
   const parts = [
     `Tests:\n${list(jobs.map((job) => `${job.what}, ${job.estimate} (${job.workflow})`))}`,
-    "Runner: ubuntu-latest, GitHub's standard Linux runner, free for a public repository",
-    `Sent to: a temporary branch of github.com/${REPO}, which is PUBLIC. Anyone can see the code and the logs, also after the branch is deleted.`,
+    `Runners: GitHub's standard Linux runners${ios ? `, and its standard macOS runner (${MAC_RUNNER}) if the app must be built` : ""}, free for a public repository`,
+    `Sent to: a temporary branch of github.com/${REPO}, which is PUBLIC. Anyone can see the code and the logs${ios ? " and download the built app" : ""}, also after the branch is deleted.`,
     changed.length === 0
       ? `Code: trunk at ${snapshot.base.slice(0, 10)}, with no changes`
       : `Code: trunk at ${snapshot.base.slice(0, 10)} with ${changed.length} changed files:\n${list(changed.map(({ status, path }) => `${status} ${path}`))}`,
@@ -389,9 +407,9 @@ function describe(snapshot: Snapshot, jobs: Job[]): string {
 function howToAsk(code: string): string {
   return `Leon must approve every run. Ask with the AskUserQuestion tool; plain text doesn't alert Leon.
 Say in the question:
-  - which tests, the runner and the minutes, as above
+  - which tests, the runners and the minutes, as above (a build's and the flows' separately)
   - why the Mac can't run them now
-  - that the code goes to a PUBLIC repository, with the changed files listed
+  - that the code, the logs and any built app are PUBLIC, with the changed files listed
 Only Leon's own yes to that question counts, for this one run: not another agent's, not an
 earlier one, and not a permission prompt that an agent answered. After the yes, run the same
 command with
@@ -409,7 +427,7 @@ export function passedCount(log: string, workflow: Job["workflow"]): number {
   const summary =
     workflow === "zami-ci.yml"
       ? /^\s*Tests\s+(?:\d+ \w+ \| )*?(\d+) passed/m
-      : /^Maestro on android \([^)]*\): (\d+) passed, 0 failed/m;
+      : /^Maestro on (?:android|ios) \([^)]*\): (\d+) passed, 0 failed/m;
   return Number(summary.exec(log)?.[1] ?? 0);
 }
 
@@ -436,7 +454,7 @@ async function gh(args: string[]): Promise<string> {
 }
 
 async function ghApi<T>(path: string): Promise<T> {
-  return JSON.parse(await gh(["api", `repos/${REPO}/${path}`])) as T;
+  return JSON.parse(await gh(["api", `repos/${REPO}${path && `/${path}`}`])) as T;
 }
 
 /** Tries again after a failure, for GitHub's slow moments. */
@@ -459,6 +477,9 @@ interface Run {
   conclusion: string | null;
 }
 
+/** The runs already found, as one command can start the same workflow twice. */
+const claimed = new Set<number>();
+
 /** Starts one workflow on the branch, waits for it and prints its result. True if it passed. */
 async function runJob(
   job: Job,
@@ -468,12 +489,26 @@ async function runJob(
   stop: AbortSignal,
 ): Promise<boolean> {
   const deadline = Date.now() + minutes * 60_000;
-  const say = (message: string): void => console.log(`[${job.workflow}] ${message}`);
+  const label = [job.workflow, job.inputs.platform].filter(Boolean).join(" ");
+  const say = (message: string): void => console.log(`[${label}] ${message}`);
   const fields = Object.entries(job.inputs).flatMap(([key, value]) => ["-f", `${key}=${value}`]);
   let run: Run | undefined;
   try {
     // Not retried: a request that GitHub took but didn't answer would start a second run.
-    await gh(["workflow", "run", job.workflow, "-R", REPO, "--ref", branch, ...fields]);
+    const started = await gh([
+      "workflow",
+      "run",
+      job.workflow,
+      "-R",
+      REPO,
+      "--ref",
+      branch,
+      ...fields,
+    ]);
+    const startedId = /\/actions\/runs\/(\d+)/.exec(started)?.[1];
+    if (startedId !== undefined)
+      run = await retrying(() => ghApi<Run>(`actions/runs/${startedId}`));
+    // A gh that doesn't name the run it started: look for it.
     const query = `actions/workflows/${job.workflow}/runs?event=workflow_dispatch&branch=${encodeURIComponent(branch)}`;
     const appearBy = Math.min(deadline, Date.now() + 180_000);
     while (run === undefined) {
@@ -481,7 +516,10 @@ async function runJob(
       if (Date.now() > appearBy) throw new Error("GitHub took the request but started no run");
       await sleep(4000, undefined, { signal: stop });
       const { workflow_runs } = await retrying(() => ghApi<{ workflow_runs: Run[] }>(query));
-      run = workflow_runs.find((candidate) => candidate.head_sha === commit);
+      run = workflow_runs.find(
+        (candidate) => candidate.head_sha === commit && !claimed.has(candidate.id),
+      );
+      if (run !== undefined) claimed.add(run.id);
     }
     say(run.html_url);
     const { id } = run;
@@ -499,6 +537,7 @@ async function runJob(
     );
     let passed = 0;
     for (const { id: jobId, name, conclusion } of jobs) {
+      if (conclusion === "skipped") continue;
       const log = plainLog(
         await retrying(() =>
           gh(["api", "--allow-escape-sequences", `repos/${REPO}/actions/jobs/${jobId}/logs`]),
@@ -555,9 +594,14 @@ async function run(command: Command): Promise<number> {
   }
   const snapshot = takeSnapshot(root);
   const jobs = jobsFor(command, snapshot.files);
+  const isPublic = (await ghApi<{ visibility: string }>("")).visibility === "public";
   for (const job of jobs) {
     const path = `.github/workflows/${job.workflow}`;
-    const problem = workflowProblem(gitText(root, ["show", `${snapshot.commit}:${path}`]), job);
+    const problem = workflowProblem(
+      gitText(root, ["show", `${snapshot.commit}:${path}`]),
+      job,
+      isPublic,
+    );
     if (problem !== undefined) throw new Refusal(`Can't start ${path}: ${problem}.`);
   }
   console.log(describe(snapshot, jobs));

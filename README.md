@@ -134,7 +134,7 @@ vpx _maestro          # the Maestro flows (apps/zami/.maestro) on an iOS simulat
 ```
 
 When the Mac is overloaded, [`vpx _test-on-ci`](packages/com/leonsilicon/zami/dev/README.md#tests-on-github)
-runs them on GitHub's Linux runners, except the iPhone flows. Leon approves every run.
+runs them on GitHub's runners, the iPhone flows included. Leon approves every run.
 
 ## Syncing upstream
 
