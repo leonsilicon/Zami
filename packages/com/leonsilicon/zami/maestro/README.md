@@ -50,5 +50,7 @@ device without app data. Frostline knows only [part of Maestro's format](https:/
 and checks a whole file first, so the run uses a copy of the flows without their Android-only
 steps and `retryTapIfNoChange`. CI does this (`zami-maestro.yml`, platform `ios`), started by
 [`vpx _test-on-ci ios`](../dev/README.md#tests-on-github).
+Frostline doesn't show the state of Zami's checkbox, so `advanced-options` opens the options there
+but skips toggling it.
 
 The flow-selection logic is covered by `__tests__/` (`vp run test`).
